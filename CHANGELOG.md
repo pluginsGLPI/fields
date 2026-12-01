@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - Fix item creation failing when a Yes/No field has a non boolean default value
 - Fix search on number fields: `is` / `is not` ignoring values from 1000, `<` / `>` comparing values as text, and `is not` excluding items without value
 - Fix GenericObject migration error message to name the required 3.0.x version
+- Fix blocks and dropdown values left in a deleted entity: declare their entity relation so it is checked and replaced on entity deletion
 
 ## [1.25.1] - 2026-10-28
 
