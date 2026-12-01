@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - Remove redundant variable initialization in the question type AJAX controller
 - Fix `Some mandatory fields are empty` error displayed when creating an item with an assigned technician
 - Fix item creation failing when a Yes/No field has a non boolean default value
+- Fix slow display and save of items with additional fields when the values tables are large
 - Fix search on number fields: `is` / `is not` ignoring values from 1000, `<` / `>` comparing values as text, and `is not` excluding items without value
 - Fix GenericObject migration error message to name the required 3.0.x version
 - Fix blocks and dropdown values left in a deleted entity: declare their entity relation so it is checked and replaced on entity deletion
