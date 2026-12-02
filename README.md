@@ -266,7 +266,7 @@ Fields can be used in notification templates of the items having notifications (
  * `##fields.<block>.<field>##`: value of the field, as displayed in the form (dropdown label, Yes / No, date in the recipient format, etc.)
  * `##lang.fields.<block>.<field>##`: label of the field, translated in the recipient language
 
-`<block>` and `<field>` are the system names, they do not change when a label is renamed. A value is only sent to the recipients whose profile can read the block in the entity of the item; it is empty for a recipient without GLPI account. Every value is sent to the webhooks of the Collaborative tools plugin (Microsoft Teams channels, etc.), whose recipient is chosen by the administrator. A notification raised while the item is added (ex: approval requested by a form) gets the submitted values, not stored yet.
+`<block>` and `<field>` are the system names, they do not change when a label is renamed. A value is only sent to the recipients whose profile can read the block in the entity of the item; it is empty for a recipient without GLPI account. Every value is sent to the webhooks of the Collaborative tools plugin (Microsoft Teams channels, etc.) set in the notification or for a group or a profile, chosen by the administrator; the webhook of a user only gets the values this user can read. A notification raised while the item is added (ex: approval requested by a form) gets the submitted values, not stored yet.
 
 The fields of tickets, changes and problems can also be used in followup, task and solution templates, as `{{ ticket.fields.<block>.<field> }}` (or `change.`, `problem.`), as well as the fields of the assets linked to a ticket:
 

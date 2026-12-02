@@ -65,9 +65,10 @@ final class PluginFieldsNotificationTag
     private static array $fields_cache = [];
 
     /**
-     * Last item being added by itemtype, see getSubmittedValues()
+     * Items being added with submitted fields, by itemtype and object (an item may be added
+     * while another one is), see getSubmittedValues()
      *
-     * @var array<class-string<CommonDBTM>, CommonDBTM>
+     * @var array<class-string<CommonDBTM>, array<int, CommonDBTM>>
      */
     private static array $items_being_added = [];
 
@@ -101,43 +102,114 @@ final class PluginFieldsNotificationTag
             // GLPI has no hook to declare tags: ITEM_ADD_TARGETS is the one run by the target
             // constructor, so the tags are listed in the "Tags" tab of the notification templates.
             $PLUGIN_HOOKS[Hooks::ITEM_ADD_TARGETS]['fields'][$target_class]        = self::addTags(...);
-            $PLUGIN_HOOKS[Hooks::ADD_RECIPIENT_TO_TARGET]['fields'][$target_class] = self::addRecipient(...);
-            $PLUGIN_HOOKS[Hooks::ITEM_GET_DATA]['fields'][$target_class]           = self::addData(...);
-            // replaces the hook set just before in setup.php, see preItemAdd()
-            $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['fields'][$itemtype] = self::preItemAdd(...);
+            // run once the recipients of a notification target are added, by GLPI and by the
+            // other plugins (ex: webhooks of a user added by the collaborativetools plugin)
+            $PLUGIN_HOOKS[Hooks::ITEM_ACTION_TARGETS]['fields'][$target_class] = self::addRecipients(...);
+            $PLUGIN_HOOKS[Hooks::ITEM_GET_DATA]['fields'][$target_class]       = self::addData(...);
         }
     }
 
     /**
-     * PluginFieldsContainer::preItem(), keeping the item: GLPI raises some notifications while
-     * the item is added (ex: approval requested by a form), before its fields are stored by
-     * PluginFieldsContainer::postItemAdd(). See getSubmittedValues().
+     * PRE_ITEM_ADD hook (see setup.php): PluginFieldsContainer::preItem(), keeping the item.
+     * GLPI raises some notifications while the item is added (ex: approval requested by a form),
+     * before its fields are stored by PluginFieldsContainer::postItemAdd(). See getSubmittedValues().
      */
-    public static function preItemAdd(CommonDBTM $item): void
+    public static function preItemAdd(CommonDBTM $item): bool
     {
-        PluginFieldsContainer::preItem($item);
-        self::$items_being_added[$item::class] = $item;
+        // an add that failed is not followed by the ITEM_ADD hook: forget it
+        self::$items_being_added[$item::class] = array_filter(
+            self::$items_being_added[$item::class] ?? [],
+            fn(CommonDBTM $added): bool => !$added->isNewItem(),
+        );
+
+        $result = PluginFieldsContainer::preItem($item);
+        if (isset($item->input['_plugin_fields_data'])) {
+            self::$items_being_added[$item::class][spl_object_id($item)] = $item;
+        }
+
+        return $result;
     }
 
     /**
-     * Pass the recipient to the template data, so that the values of a container
-     * are only sent to the users who can read it (see addData()).
+     * ITEM_ADD hook (see setup.php): PluginFieldsContainer::postItemAdd(), then forget the item
      *
-     * The data being computed once by set of recipient options, this computes it by recipient.
+     * @return CommonDBTM|bool
      */
-    public static function addRecipient(NotificationTarget $target): void
+    public static function postItemAdd(CommonDBTM $item)
     {
-        $users_id = self::getRecipientUserId($target);
-        if ($users_id === 0 || self::getFields(self::$itemtypes[$target::class] ?? '') === []) {
+        $result = PluginFieldsContainer::postItemAdd($item);
+        unset(self::$items_being_added[$item::class][spl_object_id($item)]);
+
+        return $result;
+    }
+
+    /**
+     * Pass the GLPI users to the template data, so that the values of a container are only sent
+     * to the users who can read it (see addData()). Run once the recipients of a notification
+     * target are added by GLPI and by the ADD_RECIPIENT_TO_TARGET hooks of the plugins (ex:
+     * webhooks of a user, added by the collaborativetools plugin), whatever the plugins order.
+     *
+     * GLPI renders a template once by set of recipient options (language, etc.): this renders it
+     * once by user, so only when the templates of the notification use values of fields.
+     */
+    public static function addRecipients(NotificationTarget $target): void
+    {
+        $notifications_id = (int) ($target->data['notifications_id'] ?? 0);
+        if (
+            self::getFields(self::$itemtypes[$target::class] ?? '') === []
+            || !self::templatesUseValues($notifications_id, (string) $target->getMode())
+        ) {
             return;
         }
 
         foreach ($target->target as $key => $infos) {
             /** @var array<string, mixed> $infos `users_id` is set for GLPI users, but missing from the GLPI PHPDoc */
-            if ((int) ($infos['users_id'] ?? 0) === $users_id) {
+            $users_id = (int) ($infos['users_id'] ?? 0);
+            if ($users_id > 0 && !isset($infos['additionnaloption']['users_id'])) {
                 $target->target[$key]['additionnaloption']['users_id'] = $users_id;
             }
         }
+    }
+
+    /**
+     * Whether a template of the notification for the mode uses a value of a field:
+     * ##fields.<container>.<field>##, or in a condition (##IFfields..., ##ELSEfields...)
+     */
+    private static function templatesUseValues(int $notifications_id, string $mode): bool
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        $iterator = $DB->request([
+            'SELECT'     => [
+                NotificationTemplateTranslation::getTableField('subject'),
+                NotificationTemplateTranslation::getTableField('content_text'),
+                NotificationTemplateTranslation::getTableField('content_html'),
+            ],
+            'FROM'       => NotificationTemplateTranslation::getTable(),
+            'INNER JOIN' => [
+                Notification_NotificationTemplate::getTable() => [
+                    'ON' => [
+                        Notification_NotificationTemplate::getTable()   => 'notificationtemplates_id',
+                        NotificationTemplateTranslation::getTable() => 'notificationtemplates_id',
+                    ],
+                ],
+            ],
+            'WHERE'      => [
+                Notification_NotificationTemplate::getTableField('notifications_id') => $notifications_id,
+                Notification_NotificationTemplate::getTableField('mode')             => $mode,
+            ],
+        ]);
+
+        foreach ($iterator as $translation) {
+            $content = implode(' ', array_map(strval(...), $translation));
+            // conditions are case insensitive, see NotificationTemplate::processIf()
+            if (preg_match('/##(?:IF|ELSE)?fields\./i', $content) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function addTags(NotificationTarget $target): void
@@ -165,7 +237,7 @@ final class PluginFieldsNotificationTag
             $users_id === 0 && $target->getMode() === 'webhook' => null,
             default => self::getReadableContainers(
                 $users_id,
-                $item->isEntityAssign() ? $item->getEntityID() : 0,
+                $item->isEntityAssign() ? $item->getEntityID() : null,
             ),
         };
 
@@ -344,9 +416,11 @@ final class PluginFieldsNotificationTag
      * Containers readable by a profile of the user in the entity, none for a recipient
      * without GLPI account (email address of a requester, etc.)
      *
+     * @param int|null $entities_id Entity of the item, null for an item without entity (any profile of the user)
+     *
      * @return int[]
      */
-    private static function getReadableContainers(int $users_id, int $entities_id): array
+    private static function getReadableContainers(int $users_id, ?int $entities_id): array
     {
         if ($users_id <= 0) {
             return [];
@@ -354,7 +428,9 @@ final class PluginFieldsNotificationTag
 
         $profiles = Profile_User::getUserProfiles(
             $users_id,
-            getEntitiesRestrictCriteria(Profile_User::getTable(), 'entities_id', $entities_id, true),
+            $entities_id === null
+                ? []
+                : getEntitiesRestrictCriteria(Profile_User::getTable(), 'entities_id', $entities_id, true),
         );
 
         return self::getReadableContainersForProfiles(array_values($profiles));
@@ -491,8 +567,20 @@ final class PluginFieldsNotificationTag
      */
     private static function getSubmittedValues(CommonDBTM $item, int $container_id): array
     {
-        $added = self::$items_being_added[$item::class] ?? null;
-        if ($added === null || (int) $added->getID() !== (int) $item->getID()) {
+        $added = null;
+        foreach (self::$items_being_added[$item::class] ?? [] as $being_added) {
+            if (
+                !$being_added->isNewItem()
+                && $being_added->getID() === $item->getID()
+                // known limit: an object whose add failed, then loaded with getFromDB() (no update,
+                // which sets the input ID) before the next add is not told apart
+                && !isset($being_added->input['id'])
+            ) {
+                $added = $being_added;
+            }
+        }
+
+        if ($added === null) {
             return [];
         }
 

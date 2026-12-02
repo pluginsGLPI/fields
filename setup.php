@@ -115,12 +115,16 @@ function plugin_init_fields()
                 'PluginFieldsContainer',
                 'preItemUpdate',
             ];
+            // PluginFieldsContainer::preItem(), keeping the item being added for the
+            // notifications raised before its fields are stored
             $PLUGIN_HOOKS['pre_item_add']['fields'][$itemtype] = [
-                'PluginFieldsContainer',
-                'preItem',
+                'PluginFieldsNotificationTag',
+                'preItemAdd',
             ];
+            // PluginFieldsContainer::postItemAdd(), keeping the item being added for the
+            // notifications raised before its fields are stored
             $PLUGIN_HOOKS['item_add']['fields'][$itemtype] = [
-                'PluginFieldsContainer',
+                'PluginFieldsNotificationTag',
                 'postItemAdd',
             ];
             $PLUGIN_HOOKS['pre_item_purge']['fields'][$itemtype] = [

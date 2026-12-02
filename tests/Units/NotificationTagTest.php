@@ -46,8 +46,12 @@ use Glpi\Tests\GLPITestCase;
 use GlpiPlugin\Field\Tests\FieldTestTrait;
 use ITILFollowup;
 use ITILFollowupTemplate;
+use Notification;
+use Notification_NotificationTemplate;
 use NotificationEventMailing;
 use NotificationTarget;
+use NotificationTemplate;
+use NotificationTemplateTranslation;
 use PluginFieldsContainer;
 use PluginFieldsDropdown;
 use PluginFieldsField;
@@ -317,18 +321,20 @@ final class NotificationTagTest extends DbTestCase
     public function testRecipientIsPassedToTheTemplateData(): void
     {
         $users_id = getItemByTypeName(User::class, TU_USER, true);
+        $change   = $this->createChange();
 
-        $target = NotificationTarget::getInstance($this->createChange(), 'update');
-        $target->setEvent(NotificationEventMailing::class);
-        $target->addToRecipientsList([
-            'users_id' => $users_id,
-            'email'    => 'recipient@example.com',
-            'language' => 'en_GB',
-        ]);
+        $recipients = $this->getRecipients($change, $this->createNotification('Value: ' . $this->tag($this->names['text'])));
+        $this->assertSame($users_id, $recipients[$users_id]['additionnaloption']['users_id']);
 
-        $recipients = array_values($target->target);
-        $this->assertCount(1, $recipients);
-        $this->assertSame($users_id, $recipients[0]['additionnaloption']['users_id']);
+        // a condition on the value uses it too, conditions are case insensitive
+        $recipients = $this->getRecipients($change, $this->createNotification(
+            sprintf('##If%1$s##yes##else%1$s##no##ENDIF%1$s##', substr($this->tag($this->names['text']), 2, -2)),
+        ));
+        $this->assertSame($users_id, $recipients[$users_id]['additionnaloption']['users_id']);
+
+        // labels only: the template is rendered once for every recipient, as without fields
+        $recipients = $this->getRecipients($change, $this->createNotification('Label: ' . $this->langTag($this->names['text'])));
+        $this->assertArrayNotHasKey('users_id', $recipients[$users_id]['additionnaloption']);
     }
 
     public function testTagsOfAnEventWithoutItemAreEmpty(): void
@@ -363,6 +369,26 @@ final class NotificationTagTest extends DbTestCase
 
         // email address without GLPI account: still not sent
         $this->assertSame('', $this->getData($change, 0)[$this->tag($this->names['text'])]);
+
+        // webhook of a user, added by the collaborativetools plugin after the GLPI recipients:
+        // only sent if the user can read the container
+        $profiles_id = getItemByTypeName(Profile::class, 'Self-Service', true);
+        $this->setContainerRight($profiles_id, 0);
+        $user = $this->createItem(User::class, ['name' => 'recipient' . $this->getUniqueString()]);
+        $this->createItem(Profile_User::class, [
+            'users_id'     => $user->getID(),
+            'profiles_id'  => $profiles_id,
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+        ]);
+
+        $notification = $this->createNotification('Value: ' . $this->tag($this->names['text']), 'webhook');
+        $recipients = $this->getRecipients($change, $notification, $profiles_id, 'webhook');
+        $this->assertSame('', $this->renderFor($change, 'webhook', $recipients[$user->getID()]));
+
+        $this->setContainerRight($profiles_id, READ);
+        $recipients = $this->getRecipients($change, $notification, $profiles_id, 'webhook');
+        $this->assertSame('Sent', $this->renderFor($change, 'webhook', $recipients[$user->getID()]));
     }
 
     public function testSubmittedValuesAreSentByNotificationsRaisedWhileTheItemIsAdded(): void
@@ -642,11 +668,114 @@ final class NotificationTagTest extends DbTestCase
         $target = NotificationTarget::getInstance($change, 'update');
         $additionnaloption = ['usertype' => NotificationTarget::GLPI_USER];
         if ($users_id > 0) {
-            // set by PluginFieldsNotificationTag::addRecipient() when the recipient is added
+            // set by PluginFieldsNotificationTag::addRecipients() when the templates use values
             $additionnaloption['users_id'] = $users_id;
         }
 
         return $target->getForTemplate('update', ['additionnaloption' => $additionnaloption]);
+    }
+
+    private function createNotification(string $content, string $mode = 'mailing'): Notification
+    {
+        $template = $this->createItem(NotificationTemplate::class, [
+            'name'     => 'Template ' . $this->getUniqueString(),
+            'itemtype' => Change::class,
+        ]);
+        $this->createItem(NotificationTemplateTranslation::class, [
+            'notificationtemplates_id' => $template->getID(),
+            'language'                 => '',
+            'subject'                  => 'Subject',
+            'content_text'             => $content,
+            'content_html'             => '',
+        ]);
+        $notification = $this->createItem(Notification::class, [
+            'name'         => 'Notification ' . $this->getUniqueString(),
+            'itemtype'     => Change::class,
+            'event'        => 'update',
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+            'is_active'    => 1,
+        ]);
+        $this->createItem(Notification_NotificationTemplate::class, [
+            'notifications_id'         => $notification->getID(),
+            'notificationtemplates_id' => $template->getID(),
+            'mode'                     => $mode,
+        ]);
+
+        return $notification;
+    }
+
+    /**
+     * Recipients of the notification for the users of a profile, as added by GLPI then by a
+     * plugin adding one recipient per user, as the collaborativetools plugin does for the
+     * webhooks of a user
+     *
+     * @return array<int, array<string, mixed>> Recipient added by the plugin, by user
+     */
+    private function getRecipients(Change $change, Notification $notification, ?int $profiles_id = null, string $mode = 'mailing'): array
+    {
+        /** @var array $PLUGIN_HOOKS */
+        global $PLUGIN_HOOKS;
+
+        $target = NotificationTarget::getInstance($change, 'update');
+        $target->setEvent(NotificationEventMailing::class);
+        $target->setMode($mode);
+
+        // GLPI only runs the hooks of active plugins: registered for fields, which does not use this one
+        $PLUGIN_HOOKS[Hooks::ADD_RECIPIENT_TO_TARGET]['fields'][$target::class] = function (NotificationTarget $target): void {
+            if (($target->recipient_data['itemtype'] ?? null) === User::class) {
+                $users_id = (int) $target->recipient_data['items_id'];
+                $target->target['otherplugin_' . $users_id] = [
+                    'language'          => 'en_GB',
+                    'additionnaloption' => ['usertype' => NotificationTarget::EXTERNAL_USER],
+                    'username'          => 'Other plugin',
+                    'users_id'          => $users_id,
+                ];
+            }
+        };
+
+        try {
+            $target->addForTarget([
+                'notifications_id' => $notification->getID(),
+                'type'             => Notification::PROFILE_TYPE,
+                'items_id'         => $profiles_id ?? getItemByTypeName(Profile::class, 'Super-Admin', true),
+            ]);
+        } finally {
+            unset($PLUGIN_HOOKS[Hooks::ADD_RECIPIENT_TO_TARGET]['fields']);
+        }
+
+        $recipients = [];
+        foreach ($target->target as $key => $infos) {
+            if (str_starts_with((string) $key, 'otherplugin_')) {
+                $recipients[$infos['users_id']] = $infos;
+            }
+        }
+
+        return $recipients;
+    }
+
+    /**
+     * Value of the text field rendered for a recipient
+     *
+     * @param array<string, mixed> $recipient
+     */
+    private function renderFor(Change $change, string $mode, array $recipient): string
+    {
+        $target = NotificationTarget::getInstance($change, 'update');
+        $target->setMode($mode);
+
+        return $target->getForTemplate('update', ['additionnaloption' => $recipient['additionnaloption']])[$this->tag($this->names['text'])];
+    }
+
+    private function setContainerRight(int $profiles_id, int $right): void
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        $DB->update(PluginFieldsProfile::getTable(), ['right' => $right], [
+            'profiles_id'                 => $profiles_id,
+            'plugin_fields_containers_id' => $this->container->getID(),
+        ]);
     }
 
     private function getFieldId(string $name): int
