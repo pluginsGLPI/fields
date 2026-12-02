@@ -155,3 +155,10 @@ jobs:
               body: `Copies the \`${tag}\` version block from the tag's \`${xmlPath}\` to \`${base}\`, so that the plugins catalog lists it.`,
             });
             core.info(`Opened PR: ${pull.html_url}`);
+
+            // The bot authors the PR, assign it to the author of the release PR merged into the tagged branch
+            const { data: releasePulls } = await github.rest.repos.listPullRequestsAssociatedWithCommit({ owner, repo, commit_sha: process.env.HEAD_SHA });
+            const releaseAuthor = releasePulls.find((releasePull) => releasePull.merged_at !== null)?.user.login;
+            if (releaseAuthor !== undefined) {
+              await github.rest.issues.addAssignees({ owner, repo, issue_number: pull.number, assignees: [releaseAuthor] });
+            }
