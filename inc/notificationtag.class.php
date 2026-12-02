@@ -65,6 +65,13 @@ final class PluginFieldsNotificationTag
     private static array $fields_cache = [];
 
     /**
+     * Last item being added by itemtype, see getSubmittedValues()
+     *
+     * @var array<class-string<CommonDBTM>, CommonDBTM>
+     */
+    private static array $items_being_added = [];
+
+    /**
      * @param string[] $itemtypes Itemtypes having containers
      */
     public static function registerHooks(array $itemtypes): void
@@ -96,7 +103,20 @@ final class PluginFieldsNotificationTag
             $PLUGIN_HOOKS[Hooks::ITEM_ADD_TARGETS]['fields'][$target_class]        = self::addTags(...);
             $PLUGIN_HOOKS[Hooks::ADD_RECIPIENT_TO_TARGET]['fields'][$target_class] = self::addRecipient(...);
             $PLUGIN_HOOKS[Hooks::ITEM_GET_DATA]['fields'][$target_class]           = self::addData(...);
+            // replaces the hook set just before in setup.php, see preItemAdd()
+            $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['fields'][$itemtype] = self::preItemAdd(...);
         }
+    }
+
+    /**
+     * PluginFieldsContainer::preItem(), keeping the item: GLPI raises some notifications while
+     * the item is added (ex: approval requested by a form), before its fields are stored by
+     * PluginFieldsContainer::postItemAdd(). See getSubmittedValues().
+     */
+    public static function preItemAdd(CommonDBTM $item): void
+    {
+        PluginFieldsContainer::preItem($item);
+        self::$items_being_added[$item::class] = $item;
     }
 
     /**
@@ -137,18 +157,23 @@ final class PluginFieldsNotificationTag
         // no single item for some events (ex: alerts of the cron)
         $has_item = $item instanceof CommonDBTM && !$item->isNewItem();
 
-        $readable_containers = $has_item
-            ? self::getReadableContainers(
-                self::getRecipientUserId($target),
+        $users_id = self::getRecipientUserId($target);
+        $readable_containers = match (true) {
+            !$has_item => [],
+            // webhook of the collaborativetools plugin (Teams channel): like forms and cron,
+            // the administrator chooses the recipient and the template, every value is sent
+            $users_id === 0 && $target->getMode() === 'webhook' => null,
+            default => self::getReadableContainers(
+                $users_id,
                 $item->isEntityAssign() ? $item->getEntityID() : 0,
-            )
-            : [];
+            ),
+        };
 
         $values = [];
         foreach (self::getFields(self::$itemtypes[$target::class] ?? '') as $field) {
             $container_id = (int) $field['plugin_fields_containers_id'];
             if (!array_key_exists($container_id, $values)) {
-                $values[$container_id] = in_array($container_id, $readable_containers, true)
+                $values[$container_id] = $readable_containers === null || in_array($container_id, $readable_containers, true)
                     ? self::getValues($item, $field)
                     : null;
             }
@@ -175,7 +200,7 @@ final class PluginFieldsNotificationTag
 
         $itemtypes = $node_name === AssetParameters::getDefaultNodeName()
             ? $CFG_GLPI['asset_types']
-            : [self::TEMPLATE_ITEMTYPES[$node_name] ?? ''];
+            : [self::TEMPLATE_ITEMTYPES[$node_name ?? ''] ?? ''];
 
         $parameters = [];
         foreach ($itemtypes as $itemtype) {
@@ -456,7 +481,34 @@ final class PluginFieldsNotificationTag
             'items_id'                    => $item->getID(),
         ], [], 1);
 
-        return array_shift($values) ?? [];
+        return array_shift($values) ?? self::getSubmittedValues($item, (int) $field['plugin_fields_containers_id']);
+    }
+
+    /**
+     * Values submitted for a container of the item being added, not stored yet, see preItemAdd()
+     *
+     * @return array<string, mixed>
+     */
+    private static function getSubmittedValues(CommonDBTM $item, int $container_id): array
+    {
+        $added = self::$items_being_added[$item::class] ?? null;
+        if ($added === null || (int) $added->getID() !== (int) $item->getID()) {
+            return [];
+        }
+
+        $submitted = $added->input['_plugin_fields_data'] ?? [];
+        // single container, see PluginFieldsContainer::getSubmittedContainersData()
+        if (array_key_exists('plugin_fields_containers_id', $submitted)) {
+            $submitted = [$submitted];
+        }
+
+        foreach ($submitted as $data) {
+            if ((int) ($data['plugin_fields_containers_id'] ?? 0) === $container_id) {
+                return $data;
+            }
+        }
+
+        return [];
     }
 
     /**
@@ -500,7 +552,8 @@ final class PluginFieldsNotificationTag
                 return ''; // itemtype of a disabled plugin
             }
 
-            $ids = $field['multiple'] ? json_decode((string) $value, true) : [$value];
+            // stored as JSON, array when submitted (see getSubmittedValues())
+            $ids = $field['multiple'] ? (is_array($value) ? $value : json_decode((string) $value, true)) : [$value];
             $names = [];
             foreach (is_array($ids) ? $ids : [] as $id) {
                 if ((int) $id > 0) {

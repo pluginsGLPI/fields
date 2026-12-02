@@ -33,12 +33,14 @@ declare(strict_types=1);
 namespace GlpiPlugin\Field\Tests\Units;
 
 use Change;
+use ChangeValidation;
 use Computer;
 use DBmysql;
 use Dropdown;
 use Entity;
 use Glpi\ContentTemplates\ParametersPreset;
 use Glpi\ContentTemplates\TemplateManager;
+use Glpi\Plugin\Hooks;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\GLPITestCase;
 use GlpiPlugin\Field\Tests\FieldTestTrait;
@@ -50,6 +52,7 @@ use PluginFieldsContainer;
 use PluginFieldsDropdown;
 use PluginFieldsField;
 use PluginFieldsLabelTranslation;
+use PluginFieldsNotificationTag;
 use PluginFieldsProfile;
 use Profile;
 use Profile_User;
@@ -330,13 +333,76 @@ final class NotificationTagTest extends DbTestCase
 
     public function testTagsOfAnEventWithoutItemAreEmpty(): void
     {
+        // the data of GLPI is not computed: for an item without ID, it queries
+        // the solutions with an empty ID, which gives warnings on MySQL
         $target = NotificationTarget::getInstanceByType(Change::class, 'update');
-        $data = $target->getForTemplate('update', [
-            'additionnaloption' => ['usertype' => NotificationTarget::GLPI_USER],
-        ]);
+        PluginFieldsNotificationTag::addData($target);
 
-        $this->assertSame('', $data[$this->tag($this->names['text'])]);
-        $this->assertSame('Label text', $data[$this->langTag($this->names['text'])]);
+        $this->assertSame('', $target->data[$this->tag($this->names['text'])]);
+        $this->assertSame('Label text', $target->data[$this->langTag($this->names['text'])]);
+    }
+
+    public function testValuesAreSentToWebhooks(): void
+    {
+        $change = $this->createChange();
+        $this->assertTrue($this->container->updateFieldsValues([
+            'plugin_fields_containers_id' => $this->container->getID(),
+            'itemtype'                    => Change::class,
+            'items_id'                    => $change->getID(),
+            $this->names['text']          => 'Sent',
+        ], Change::class));
+
+        // webhook of the collaborativetools plugin: no GLPI user, the value is sent anyway
+        $target = NotificationTarget::getInstance($change, 'update');
+        $target->setMode('webhook');
+
+        $data = $target->getForTemplate('update', [
+            'additionnaloption' => ['usertype' => NotificationTarget::EXTERNAL_USER],
+        ]);
+        $this->assertSame('Sent', $data[$this->tag($this->names['text'])]);
+
+        // email address without GLPI account: still not sent
+        $this->assertSame('', $this->getData($change, 0)[$this->tag($this->names['text'])]);
+    }
+
+    public function testSubmittedValuesAreSentByNotificationsRaisedWhileTheItemIsAdded(): void
+    {
+        /** @var array $PLUGIN_HOOKS */
+        global $PLUGIN_HOOKS;
+
+        $users_id = getItemByTypeName(User::class, TU_USER, true);
+
+        // approval requested on creation (ex: by a form): the notification is raised by
+        // ChangeValidation::post_addItem(), before the fields are stored by the ITEM_ADD hook
+        $rendered = null;
+        $stored   = null;
+        $PLUGIN_HOOKS[Hooks::ITEM_ADD]['fields'][ChangeValidation::class] = function (ChangeValidation $validation) use (&$rendered, &$stored, $users_id) {
+            $change = Change::getById($validation->fields['changes_id']);
+            $stored = countElementsInTable(
+                PluginFieldsContainer::getClassname(Change::class, $this->container->fields['name'])::getTable(),
+                ['items_id' => $change->getID()],
+            );
+            $rendered = $this->getData($change, $users_id)[$this->tag($this->names['text'])];
+        };
+
+        try {
+            $change = $this->createItem(Change::class, [
+                'name'                => 'Change ' . $this->getUniqueString(),
+                'content'             => 'Content',
+                'entities_id'         => 0,
+                'c_id'                => $this->container->getID(),
+                $this->names['text']  => 'Submitted',
+                '_add_validation'     => 0,
+                '_validation_targets' => [['itemtype_target' => User::class, 'items_id_target' => $users_id]],
+            ], [$this->names['text'], 'c_id', '_add_validation', '_validation_targets']);
+        } finally {
+            unset($PLUGIN_HOOKS[Hooks::ITEM_ADD]['fields'][ChangeValidation::class]);
+        }
+
+        $this->assertSame(0, $stored);
+        $this->assertSame('Submitted', $rendered);
+        // stored afterwards
+        $this->assertSame('Submitted', $this->getData($change)[$this->tag($this->names['text'])]);
     }
 
     public function testFollowupTemplateRendersFieldsVariables(): void
