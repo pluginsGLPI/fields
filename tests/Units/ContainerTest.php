@@ -652,6 +652,29 @@ final class ContainerTest extends DbTestCase
         $this->assertEquals(0, $this->getStoredDropdownValue($ticket, $container, $field));
     }
 
+    public function testReadonlyDropdownNonNumericDefaultValueDoesNotBreakItemCreation(): void
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        [$container, $field] = $this->createContainerWithDropdownField(1, '');
+
+        // Legacy data: a free text default value on a read-only dropdown field
+        $DB->update(
+            PluginFieldsField::getTable(),
+            ['default_value' => 'Luanda', 'is_readonly' => 1],
+            ['id' => $field->getID()],
+        );
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Read-only dropdown ticket ' . $this->getUniqueString(),
+            'content'     => 'Test',
+            'entities_id' => 0,
+        ]);
+
+        $this->assertEquals(0, $this->getStoredDropdownValue($ticket, $container, $field));
+    }
+
     public function testDropdownDefaultValueIsNormalizedOnSave(): void
     {
         [, $field] = $this->createContainerWithDropdownField(1, 'abc');
