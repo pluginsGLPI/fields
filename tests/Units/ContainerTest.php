@@ -780,6 +780,43 @@ final class ContainerTest extends DbTestCase
         }
     }
 
+    public function testMultipleDropdownDefaultValueSurvivesUpdate(): void
+    {
+        $this->login();
+
+        $container = $this->createFieldContainer([
+            'label'        => 'Multiple Dropdown Default Container',
+            'type'         => 'dom',
+            'itemtypes'    => [Ticket::class],
+            'is_active'    => 1,
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+        ]);
+
+        $field = $this->createField([
+            'label'                                     => 'Cities',
+            'type'                                      => 'dropdown',
+            'multiple'                                  => 1,
+            PluginFieldsContainer::getForeignKeyField() => $container->getID(),
+            'ranking'                                   => 1,
+            'is_active'                                 => 1,
+            'is_readonly'                               => 0,
+            'default_value'                             => [5, 6],
+        ], ['default_value']);
+        $this->assertSame('[5,6]', $field->fields['default_value']);
+
+        // Update without default_value in the input: the default must be kept
+        $this->updateItem(PluginFieldsField::class, $field->getID(), ['label' => 'Cities renamed']);
+        $this->assertTrue($field->getFromDB($field->getID()));
+        $this->assertSame('Cities renamed', $field->fields['label']);
+        $this->assertSame('[5,6]', $field->fields['default_value']);
+
+        // Update with a new default_value: the default must be replaced
+        $this->updateItem(PluginFieldsField::class, $field->getID(), ['default_value' => [7]], ['default_value']);
+        $this->assertTrue($field->getFromDB($field->getID()));
+        $this->assertSame('[7]', $field->fields['default_value']);
+    }
+
     public static function provideFieldTypesForSearchDefaultValue(): iterable
     {
         yield 'text'     => ['type' => 'text',     'default_value' => 'search default text'];
