@@ -2791,6 +2791,7 @@ HTML;
             [
                 'plugin_fields_containers_id' => $c_id,
                 'type'                        => ['!=', 'header'],
+                'is_active'                   => 1,
             ],
             'ranking',
         );

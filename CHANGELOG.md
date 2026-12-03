@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Fixed
 
+- Fix item creation failing when a dropdown field has a non numeric default value or is inactive
 - Fix form submission error when a multiple dropdown field question is left empty
 - Fix search criterion value on multiple dropdown fields being reset after a search, which emptied the criterion when sorting or paging results
 - Fix item clone failing when a mandatory GLPI item field is in an "Insert in form" block
