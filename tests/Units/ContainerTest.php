@@ -731,6 +731,55 @@ final class ContainerTest extends DbTestCase
         }
     }
 
+    public function testMigrationNormalizesDropdownDefaultValues(): void
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        $this->login();
+
+        $container = $this->createFieldContainer([
+            'label'        => 'Dropdown Migration Container',
+            'type'         => 'dom',
+            'itemtypes'    => [Ticket::class],
+            'is_active'    => 1,
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+        ]);
+
+        $cases = [
+            // legacy default value => expected default value
+            'Luanda' => '',
+            '5'      => '5',
+            ''       => '',
+        ];
+
+        $fields_ids = [];
+        foreach (array_keys($cases) as $i => $legacy_value) {
+            $field = $this->createField([
+                'label'                                     => 'Dropdown Migration Field ' . $i,
+                'type'                                      => 'dropdown',
+                PluginFieldsContainer::getForeignKeyField() => $container->getID(),
+                'ranking'                                   => $i + 1,
+                'is_active'                                 => 1,
+                'is_readonly'                               => 0,
+            ]);
+
+            // Legacy data: default value typed as free text before an id was expected
+            $DB->update(PluginFieldsField::getTable(), ['default_value' => (string) $legacy_value], ['id' => $field->getID()]);
+            $fields_ids[$legacy_value] = $field->getID();
+        }
+
+        $migration = new PluginFieldsMigration('0');
+        PluginFieldsField::installBaseData($migration, '0');
+        $migration->executeMigration();
+
+        foreach ($cases as $legacy_value => $expected_value) {
+            $field = PluginFieldsField::getById($fields_ids[$legacy_value]);
+            $this->assertSame($expected_value, $field->fields['default_value'], (string) $legacy_value);
+        }
+    }
+
     public static function provideFieldTypesForSearchDefaultValue(): iterable
     {
         yield 'text'     => ['type' => 'text',     'default_value' => 'search default text'];
