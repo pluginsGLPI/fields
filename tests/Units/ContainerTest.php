@@ -771,35 +771,45 @@ final class ContainerTest extends DbTestCase
         ]);
 
         $cases = [
-            // legacy default value => expected default value
-            'Luanda' => '',
-            '5'      => '5',
-            ''       => '',
+            // [type, multiple, legacy default value, expected default value]
+            ['dropdown', 0, 'Luanda', ''],
+            ['dropdown', 0, '5', '5'],
+            ['dropdown', 0, '', ''],
+            ['dropdown', 0, '2147483648', ''],
+            ['dropdown', 0, '-1', ''],
+            ['dropdown', 0, null, null],
+            ['dropdown', 1, '[5,6]', '[5,6]'],
         ];
 
         $fields_ids = [];
-        foreach (array_keys($cases) as $i => $legacy_value) {
+        foreach ($cases as $i => [$type, $multiple, $legacy_value]) {
             $field = $this->createField([
                 'label'                                     => 'Dropdown Migration Field ' . $i,
-                'type'                                      => 'dropdown',
+                'type'                                      => $type,
+                'multiple'                                  => $multiple,
                 PluginFieldsContainer::getForeignKeyField() => $container->getID(),
                 'ranking'                                   => $i + 1,
                 'is_active'                                 => 1,
                 'is_readonly'                               => 0,
-            ]);
+                'default_value'                             => '',
+            ], ['default_value']);
 
             // Legacy data: default value typed as free text before an id was expected
-            $DB->update(PluginFieldsField::getTable(), ['default_value' => (string) $legacy_value], ['id' => $field->getID()]);
-            $fields_ids[$legacy_value] = $field->getID();
+            $DB->update(PluginFieldsField::getTable(), ['default_value' => $legacy_value], ['id' => $field->getID()]);
+            $fields_ids[$i] = $field->getID();
         }
 
         $migration = new PluginFieldsMigration('0');
         PluginFieldsField::installBaseData($migration, '0');
         $migration->executeMigration();
 
-        foreach ($cases as $legacy_value => $expected_value) {
-            $field = PluginFieldsField::getById($fields_ids[$legacy_value]);
-            $this->assertSame($expected_value, $field->fields['default_value'], (string) $legacy_value);
+        foreach ($cases as $i => [$type, $multiple, $legacy_value, $expected_value]) {
+            $field = PluginFieldsField::getById($fields_ids[$i]);
+            $this->assertSame(
+                $expected_value,
+                $field->fields['default_value'],
+                sprintf('%s (multiple: %d): %s', $type, $multiple, var_export($legacy_value, true)),
+            );
         }
     }
 
