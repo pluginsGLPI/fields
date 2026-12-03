@@ -148,7 +148,10 @@ class PluginFieldsField extends CommonDBChild
 
         // Single dropdown default values were typed as free text, an id is expected
         $dropdown_criteria = [
-            'type' => 'dropdown',
+            'OR'   => [
+                ['type' => 'dropdown'],
+                ['type' => ['LIKE', 'dropdown-%']],
+            ],
             'NOT'  => ['default_value' => ['']],
         ];
         // When upgrading from an old version, the multiple column is only added once the migration runs
@@ -339,7 +342,7 @@ class PluginFieldsField extends CommonDBChild
         } elseif (($input['type'] ?? '') === 'yesno' && array_key_exists('default_value', $input)) {
             $input['default_value'] = (string) self::normalizeYesNoValue($input['default_value']);
         } elseif (
-            ($input['type'] ?? '') === 'dropdown'
+            self::isDropdownType((string) ($input['type'] ?? ''))
             && array_key_exists('default_value', $input)
             && !self::isDropdownIdValue($input['default_value'])
         ) {
@@ -431,7 +434,7 @@ class PluginFieldsField extends CommonDBChild
             $input['default_value'] = (string) self::normalizeYesNoValue($input['default_value']);
         } elseif (
             array_key_exists('default_value', $input)
-            && $this->fields['type'] === 'dropdown'
+            && self::isDropdownType((string) $this->fields['type'])
             && !self::isDropdownIdValue($input['default_value'])
         ) {
             $input['default_value'] = '';
@@ -1240,8 +1243,11 @@ JAVASCRIPT,
             // Yes/No values are stored in an integer column, ignore any non boolean default value
             $value = self::normalizeYesNoValue($field['default_value']);
         } elseif (
-            $field['type'] === 'dropdown'
-            && ($field['default_value'] === '' || (empty($field['multiple']) && !self::isDropdownIdValue($field['default_value'])))
+            self::isDropdownType((string) $field['type'])
+            && (
+                ($field['type'] === 'dropdown' && $field['default_value'] === '')
+                || (empty($field['multiple']) && $field['default_value'] !== '' && !self::isDropdownIdValue($field['default_value']))
+            )
         ) {
             // A single dropdown is stored in an integer column, ignore any default value that is not an id
             $value = 0;
@@ -1258,6 +1264,14 @@ JAVASCRIPT,
         }
 
         return $value;
+    }
+
+    /**
+     * Whether a field type is a dropdown (plugin dropdown or GLPI itemtype dropdown).
+     */
+    public static function isDropdownType(string $type): bool
+    {
+        return $type === 'dropdown' || str_starts_with($type, 'dropdown-');
     }
 
     /**

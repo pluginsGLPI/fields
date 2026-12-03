@@ -675,6 +675,54 @@ final class ContainerTest extends DbTestCase
         $this->assertEquals(0, $this->getStoredDropdownValue($ticket, $container, $field));
     }
 
+    private function createGlpiDropdownField(PluginFieldsContainer $container, string $default_value, int $is_readonly = 0): PluginFieldsField
+    {
+        return $this->createField([
+            'label'                                     => 'Owner',
+            'type'                                      => 'dropdown-User',
+            PluginFieldsContainer::getForeignKeyField() => $container->getID(),
+            'ranking'                                   => 2,
+            'is_active'                                 => 1,
+            'is_readonly'                               => $is_readonly,
+            'default_value'                             => $default_value,
+        ], ['default_value']);
+    }
+
+    public function testReadonlyGlpiDropdownNonNumericDefaultValueDoesNotBreakItemCreation(): void
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        [$container] = $this->createContainerWithDropdownField(1, '');
+        $field = $this->createGlpiDropdownField($container, '');
+
+        // Legacy data: a free text default value on a read-only GLPI dropdown field
+        $DB->update(
+            PluginFieldsField::getTable(),
+            ['default_value' => 'Luanda', 'is_readonly' => 1],
+            ['id' => $field->getID()],
+        );
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Read-only GLPI dropdown ticket ' . $this->getUniqueString(),
+            'content'     => 'Test',
+            'entities_id' => 0,
+        ]);
+
+        $this->assertEquals(0, $this->getDefaultValueStored($ticket, $container, $field->fields['name']));
+    }
+
+    public function testGlpiDropdownDefaultValueIsNormalizedOnSave(): void
+    {
+        [$container] = $this->createContainerWithDropdownField(1, '');
+        $field = $this->createGlpiDropdownField($container, 'abc');
+        $this->assertSame('', $field->fields['default_value']);
+
+        $this->updateItem(PluginFieldsField::class, $field->getID(), ['default_value' => '7']);
+        $this->assertTrue($field->getFromDB($field->getID()));
+        $this->assertSame('7', $field->fields['default_value']);
+    }
+
     public function testDropdownDefaultValueIsNormalizedOnSave(): void
     {
         [, $field] = $this->createContainerWithDropdownField(1, 'abc');
@@ -779,6 +827,8 @@ final class ContainerTest extends DbTestCase
             ['dropdown', 0, '-1', ''],
             ['dropdown', 0, null, null],
             ['dropdown', 1, '[5,6]', '[5,6]'],
+            ['dropdown-User', 0, 'Luanda', ''],
+            ['dropdown-User', 0, '7', '7'],
         ];
 
         $fields_ids = [];
