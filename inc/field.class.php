@@ -147,14 +147,19 @@ class PluginFieldsField extends CommonDBChild
         }
 
         // Single dropdown default values were typed as free text, an id is expected
+        $dropdown_criteria = [
+            'type' => 'dropdown',
+            'NOT'  => ['default_value' => ['']],
+        ];
+        // When upgrading from an old version, the multiple column is only added once the migration runs
+        if ($DB->fieldExists($table, 'multiple')) {
+            $dropdown_criteria['multiple'] = 0;
+        }
+
         $dropdown_fields = $DB->request([
             'SELECT' => ['id', 'default_value'],
             'FROM'   => $table,
-            'WHERE'  => [
-                'type'     => 'dropdown',
-                'multiple' => 0,
-                'NOT'      => ['default_value' => ['']],
-            ],
+            'WHERE'  => $dropdown_criteria,
         ]);
         foreach ($dropdown_fields as $dropdown_field) {
             if (self::isDropdownIdValue($dropdown_field['default_value'])) {
