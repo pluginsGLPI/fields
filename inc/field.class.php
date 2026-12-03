@@ -1256,11 +1256,13 @@ JAVASCRIPT,
     }
 
     /**
-     * Whether a default value of a single dropdown is a valid id (a non negative integer).
+     * Whether a default value of a single dropdown is a valid id (a non negative integer that fits in an INT column).
      */
     public static function isDropdownIdValue(mixed $value): bool
     {
-        return is_int($value) ? $value >= 0 : (is_string($value) && ctype_digit($value));
+        return is_int($value)
+            ? ($value >= 0 && $value <= 2147483647)
+            : (is_string($value) && ctype_digit($value) && (int) $value <= 2147483647);
     }
 
     /**

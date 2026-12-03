@@ -666,6 +666,19 @@ final class ContainerTest extends DbTestCase
         $this->assertSame('', $field->fields['default_value']);
     }
 
+    public function testDropdownDefaultValueOutOfIntegerRangeIsNormalizedOnSave(): void
+    {
+        [, $field] = $this->createContainerWithDropdownField(1, '');
+
+        $this->updateItem(PluginFieldsField::class, $field->getID(), ['default_value' => '2147483648'], ['default_value']);
+        $this->assertTrue($field->getFromDB($field->getID()));
+        $this->assertSame('', $field->fields['default_value']);
+
+        $this->updateItem(PluginFieldsField::class, $field->getID(), ['default_value' => '2147483647'], ['default_value']);
+        $this->assertTrue($field->getFromDB($field->getID()));
+        $this->assertSame('2147483647', $field->fields['default_value']);
+    }
+
     public function testMigrationNormalizesYesNoDefaultValues(): void
     {
         /** @var DBmysql $DB */
