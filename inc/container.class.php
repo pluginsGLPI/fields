@@ -2708,6 +2708,10 @@ HTML;
             return [];
         }
 
+        if (!empty($item->input['_from_assignment'])) {
+            return [];
+        }
+
         //container hidden by its display conditions: its fields can't be filled
         $display_condition = new PluginFieldsContainerDisplayCondition();
         if (!$display_condition->computeDisplayContainer($item, $c_id)) {
