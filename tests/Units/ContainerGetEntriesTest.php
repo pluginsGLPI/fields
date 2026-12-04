@@ -38,6 +38,7 @@ use Glpi\Tests\DbTestCase;
 use Glpi\Tests\GLPITestCase;
 use GlpiPlugin\Field\Tests\FieldTestTrait;
 use Monitor;
+use Peripheral;
 use PluginFieldsContainer;
 use PluginFieldsProfile;
 use Printer;
@@ -108,6 +109,28 @@ final class ContainerGetEntriesTest extends DbTestCase
         } finally {
             $_SESSION['glpiactiveprofile'] = $profile;
         }
+    }
+
+    public function testContainerChangesRefreshCachedContainers(): void
+    {
+        $root_entity_id = getItemByTypeName(Entity::class, '_test_root_entity', true);
+        $this->setEntity($root_entity_id, true);
+
+        // Fill the per-request container cache before any change
+        $this->assertNotContains(Peripheral::class, PluginFieldsContainer::getEntries());
+        $this->assertNotContains(Peripheral::class, PluginFieldsContainer::getUsedItemtypes());
+
+        $container = $this->createTabContainer(Peripheral::class, $root_entity_id, true);
+        $this->setRightOnContainer($container->getID(), READ);
+        $this->assertContains(Peripheral::class, PluginFieldsContainer::getEntries());
+        $this->assertContains(Peripheral::class, PluginFieldsContainer::getUsedItemtypes('tab', true));
+
+        $this->updateItem(PluginFieldsContainer::class, $container->getID(), ['is_active' => 0]);
+        $this->assertNotContains(Peripheral::class, PluginFieldsContainer::getEntries());
+        $this->assertNotContains(Peripheral::class, PluginFieldsContainer::getUsedItemtypes('tab', true));
+
+        $this->assertTrue($container->delete(['id' => $container->getID()], true));
+        $this->assertNotContains(Peripheral::class, PluginFieldsContainer::getUsedItemtypes());
     }
 
     public function testGetRightsOnContainersMatchesGetRightOnContainer(): void
