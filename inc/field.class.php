@@ -146,6 +146,38 @@ class PluginFieldsField extends CommonDBChild
             );
         }
 
+        // Single dropdown default values were typed as free text, an id is expected
+        $dropdown_criteria = [
+            'OR'   => [
+                ['type' => 'dropdown'],
+                ['type' => ['LIKE', 'dropdown-%']],
+            ],
+            'NOT'  => ['default_value' => ['']],
+        ];
+        // When upgrading from an old version, the multiple column is only added once the migration runs
+        if ($DB->fieldExists($table, 'multiple')) {
+            $dropdown_criteria['multiple'] = 0;
+        }
+
+        $dropdown_fields = $DB->request([
+            'SELECT' => ['id', 'default_value'],
+            'FROM'   => $table,
+            'WHERE'  => $dropdown_criteria,
+        ]);
+        foreach ($dropdown_fields as $dropdown_field) {
+            if (self::isDropdownIdValue($dropdown_field['default_value'])) {
+                continue;
+            }
+
+            $migration->addPostQuery(
+                $DB->buildUpdate(
+                    $table,
+                    ['default_value' => ''],
+                    ['id' => $dropdown_field['id']],
+                ),
+            );
+        }
+
         $toolbox = new PluginFieldsToolbox();
         $toolbox->fixFieldsNames($migration, ['NOT' => ['type' => 'dropdown']]);
 
@@ -309,6 +341,12 @@ class PluginFieldsField extends CommonDBChild
             $input['default_value'] = json_encode($input['default_value'] ?: []);
         } elseif (($input['type'] ?? '') === 'yesno' && array_key_exists('default_value', $input)) {
             $input['default_value'] = (string) self::normalizeYesNoValue($input['default_value']);
+        } elseif (
+            self::isDropdownType((string) ($input['type'] ?? ''))
+            && array_key_exists('default_value', $input)
+            && !self::isDropdownIdValue($input['default_value'])
+        ) {
+            $input['default_value'] = '';
         }
 
         //reject adding when field name is too long for mysql
@@ -394,6 +432,12 @@ class PluginFieldsField extends CommonDBChild
             && $this->fields['type'] === 'yesno'
         ) {
             $input['default_value'] = (string) self::normalizeYesNoValue($input['default_value']);
+        } elseif (
+            array_key_exists('default_value', $input)
+            && self::isDropdownType((string) $this->fields['type'])
+            && !self::isDropdownIdValue($input['default_value'])
+        ) {
+            $input['default_value'] = '';
         }
 
         return $input;
@@ -1198,7 +1242,14 @@ JAVASCRIPT,
         if ($field['type'] === 'yesno') {
             // Yes/No values are stored in an integer column, ignore any non boolean default value
             $value = self::normalizeYesNoValue($field['default_value']);
-        } elseif ($field['type'] === 'dropdown' && $field['default_value'] === '') {
+        } elseif (
+            self::isDropdownType((string) $field['type'])
+            && (
+                ($field['type'] === 'dropdown' && $field['default_value'] === '')
+                || (empty($field['multiple']) && $field['default_value'] !== '' && !self::isDropdownIdValue($field['default_value']))
+            )
+        ) {
+            // A single dropdown is stored in an integer column, ignore any default value that is not an id
             $value = 0;
         } elseif ($field['default_value'] !== '') {
             $value = $field['default_value'];
@@ -1213,6 +1264,24 @@ JAVASCRIPT,
         }
 
         return $value;
+    }
+
+    /**
+     * Whether a field type is a dropdown (plugin dropdown or GLPI itemtype dropdown).
+     */
+    public static function isDropdownType(string $type): bool
+    {
+        return $type === 'dropdown' || str_starts_with($type, 'dropdown-');
+    }
+
+    /**
+     * Whether a default value of a single dropdown is a valid id (a non negative integer that fits in an INT column).
+     */
+    public static function isDropdownIdValue(mixed $value): bool
+    {
+        return is_int($value)
+            ? ($value >= 0 && $value <= 2147483647)
+            : (is_string($value) && ctype_digit($value) && (int) $value <= 2147483647);
     }
 
     /**

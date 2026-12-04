@@ -568,6 +568,188 @@ final class ContainerTest extends DbTestCase
         $this->assertEquals(0, $this->getDefaultValueStored($ticket, $container, $field->fields['name']));
     }
 
+    /**
+     * Create a ticket container holding one dropdown field and one active text field
+     * (so that a row is always written for the new ticket).
+     *
+     * @return array{0: PluginFieldsContainer, 1: PluginFieldsField}
+     */
+    private function createContainerWithDropdownField(int $is_active, string $default_value): array
+    {
+        $container = $this->createFieldContainer([
+            'label'        => 'Dropdown Default Container',
+            'type'         => 'dom',
+            'itemtypes'    => [Ticket::class],
+            'is_active'    => 1,
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+        ]);
+
+        $this->createField([
+            'label'                                     => 'Text Field',
+            'type'                                      => 'text',
+            PluginFieldsContainer::getForeignKeyField() => $container->getID(),
+            'ranking'                                   => 1,
+            'is_active'                                 => 1,
+            'is_readonly'                               => 0,
+            'default_value'                             => 'text default',
+        ]);
+
+        $field = $this->createField([
+            'label'                                     => 'City',
+            'type'                                      => 'dropdown',
+            PluginFieldsContainer::getForeignKeyField() => $container->getID(),
+            'ranking'                                   => 2,
+            'is_active'                                 => $is_active,
+            'is_readonly'                               => 0,
+            'default_value'                             => $default_value,
+        ], ['default_value']);
+
+        return [$container, $field];
+    }
+
+    private function getStoredDropdownValue(Ticket $ticket, PluginFieldsContainer $container, PluginFieldsField $field): mixed
+    {
+        $classname = PluginFieldsContainer::getClassname(Ticket::class, $container->fields['name']);
+        $obj = getItemForItemtype($classname);
+        $this->assertTrue($obj->getFromDBByCrit([
+            'plugin_fields_containers_id' => $container->getID(),
+            'items_id'                    => $ticket->getID(),
+        ]));
+
+        return $obj->fields[sprintf('plugin_fields_%sdropdowns_id', $field->fields['name'])];
+    }
+
+    public function testInactiveDropdownFieldDefaultValueIsIgnoredOnItemCreation(): void
+    {
+        [$container, $field] = $this->createContainerWithDropdownField(0, '5');
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Inactive dropdown ticket ' . $this->getUniqueString(),
+            'content'     => 'Test',
+            'entities_id' => 0,
+        ]);
+
+        $this->assertEmpty($this->getStoredDropdownValue($ticket, $container, $field));
+    }
+
+    public function testDropdownNonNumericDefaultValueDoesNotBreakItemCreation(): void
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        [$container, $field] = $this->createContainerWithDropdownField(1, '');
+
+        // Legacy data: a free text default value saved before the dropdown selector was used
+        $DB->update(PluginFieldsField::getTable(), ['default_value' => 'Luanda'], ['id' => $field->getID()]);
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Non numeric dropdown ticket ' . $this->getUniqueString(),
+            'content'     => 'Test',
+            'entities_id' => 0,
+        ]);
+
+        $this->assertEquals(0, $this->getStoredDropdownValue($ticket, $container, $field));
+    }
+
+    public function testReadonlyDropdownNonNumericDefaultValueDoesNotBreakItemCreation(): void
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        [$container, $field] = $this->createContainerWithDropdownField(1, '');
+
+        // Legacy data: a free text default value on a read-only dropdown field
+        $DB->update(
+            PluginFieldsField::getTable(),
+            ['default_value' => 'Luanda', 'is_readonly' => 1],
+            ['id' => $field->getID()],
+        );
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Read-only dropdown ticket ' . $this->getUniqueString(),
+            'content'     => 'Test',
+            'entities_id' => 0,
+        ]);
+
+        $this->assertEquals(0, $this->getStoredDropdownValue($ticket, $container, $field));
+    }
+
+    private function createGlpiDropdownField(PluginFieldsContainer $container, string $default_value, int $is_readonly = 0): PluginFieldsField
+    {
+        return $this->createField([
+            'label'                                     => 'Owner',
+            'type'                                      => 'dropdown-User',
+            PluginFieldsContainer::getForeignKeyField() => $container->getID(),
+            'ranking'                                   => 2,
+            'is_active'                                 => 1,
+            'is_readonly'                               => $is_readonly,
+            'default_value'                             => $default_value,
+        ], ['default_value']);
+    }
+
+    public function testReadonlyGlpiDropdownNonNumericDefaultValueDoesNotBreakItemCreation(): void
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        [$container] = $this->createContainerWithDropdownField(1, '');
+        $field = $this->createGlpiDropdownField($container, '');
+
+        // Legacy data: a free text default value on a read-only GLPI dropdown field
+        $DB->update(
+            PluginFieldsField::getTable(),
+            ['default_value' => 'Luanda', 'is_readonly' => 1],
+            ['id' => $field->getID()],
+        );
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Read-only GLPI dropdown ticket ' . $this->getUniqueString(),
+            'content'     => 'Test',
+            'entities_id' => 0,
+        ]);
+
+        $this->assertEquals(0, $this->getDefaultValueStored($ticket, $container, $field->fields['name']));
+    }
+
+    public function testGlpiDropdownDefaultValueIsNormalizedOnSave(): void
+    {
+        [$container] = $this->createContainerWithDropdownField(1, '');
+        $field = $this->createGlpiDropdownField($container, 'abc');
+        $this->assertSame('', $field->fields['default_value']);
+
+        $this->updateItem(PluginFieldsField::class, $field->getID(), ['default_value' => '7']);
+        $this->assertTrue($field->getFromDB($field->getID()));
+        $this->assertSame('7', $field->fields['default_value']);
+    }
+
+    public function testDropdownDefaultValueIsNormalizedOnSave(): void
+    {
+        [, $field] = $this->createContainerWithDropdownField(1, 'abc');
+        $this->assertSame('', $field->fields['default_value']);
+
+        $this->updateItem(PluginFieldsField::class, $field->getID(), ['default_value' => '7']);
+        $this->assertTrue($field->getFromDB($field->getID()));
+        $this->assertSame('7', $field->fields['default_value']);
+
+        $this->updateItem(PluginFieldsField::class, $field->getID(), ['default_value' => 'Luanda'], ['default_value']);
+        $this->assertTrue($field->getFromDB($field->getID()));
+        $this->assertSame('', $field->fields['default_value']);
+    }
+
+    public function testDropdownDefaultValueOutOfIntegerRangeIsNormalizedOnSave(): void
+    {
+        [, $field] = $this->createContainerWithDropdownField(1, '');
+
+        $this->updateItem(PluginFieldsField::class, $field->getID(), ['default_value' => '2147483648'], ['default_value']);
+        $this->assertTrue($field->getFromDB($field->getID()));
+        $this->assertSame('', $field->fields['default_value']);
+
+        $this->updateItem(PluginFieldsField::class, $field->getID(), ['default_value' => '2147483647'], ['default_value']);
+        $this->assertTrue($field->getFromDB($field->getID()));
+        $this->assertSame('2147483647', $field->fields['default_value']);
+    }
+
     public function testMigrationNormalizesYesNoDefaultValues(): void
     {
         /** @var DBmysql $DB */
@@ -618,6 +800,104 @@ final class ContainerTest extends DbTestCase
             $field = PluginFieldsField::getById($fields_ids[$legacy_value]);
             $this->assertSame($expected_value, $field->fields['default_value'], (string) $legacy_value);
         }
+    }
+
+    public function testMigrationNormalizesDropdownDefaultValues(): void
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        $this->login();
+
+        $container = $this->createFieldContainer([
+            'label'        => 'Dropdown Migration Container',
+            'type'         => 'dom',
+            'itemtypes'    => [Ticket::class],
+            'is_active'    => 1,
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+        ]);
+
+        $cases = [
+            // [type, multiple, legacy default value, expected default value]
+            ['dropdown', 0, 'Luanda', ''],
+            ['dropdown', 0, '5', '5'],
+            ['dropdown', 0, '', ''],
+            ['dropdown', 0, '2147483648', ''],
+            ['dropdown', 0, '-1', ''],
+            ['dropdown', 0, null, null],
+            ['dropdown', 1, '[5,6]', '[5,6]'],
+            ['dropdown-User', 0, 'Luanda', ''],
+            ['dropdown-User', 0, '7', '7'],
+        ];
+
+        $fields_ids = [];
+        foreach ($cases as $i => [$type, $multiple, $legacy_value]) {
+            $field = $this->createField([
+                'label'                                     => 'Dropdown Migration Field ' . $i,
+                'type'                                      => $type,
+                'multiple'                                  => $multiple,
+                PluginFieldsContainer::getForeignKeyField() => $container->getID(),
+                'ranking'                                   => $i + 1,
+                'is_active'                                 => 1,
+                'is_readonly'                               => 0,
+                'default_value'                             => '',
+            ], ['default_value']);
+
+            // Legacy data: default value typed as free text before an id was expected
+            $DB->update(PluginFieldsField::getTable(), ['default_value' => $legacy_value], ['id' => $field->getID()]);
+            $fields_ids[$i] = $field->getID();
+        }
+
+        $migration = new PluginFieldsMigration('0');
+        PluginFieldsField::installBaseData($migration, '0');
+        $migration->executeMigration();
+
+        foreach ($cases as $i => [$type, $multiple, $legacy_value, $expected_value]) {
+            $field = PluginFieldsField::getById($fields_ids[$i]);
+            $this->assertSame(
+                $expected_value,
+                $field->fields['default_value'],
+                sprintf('%s (multiple: %d): %s', $type, $multiple, var_export($legacy_value, true)),
+            );
+        }
+    }
+
+    public function testMultipleDropdownDefaultValueSurvivesUpdate(): void
+    {
+        $this->login();
+
+        $container = $this->createFieldContainer([
+            'label'        => 'Multiple Dropdown Default Container',
+            'type'         => 'dom',
+            'itemtypes'    => [Ticket::class],
+            'is_active'    => 1,
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+        ]);
+
+        $field = $this->createField([
+            'label'                                     => 'Cities',
+            'type'                                      => 'dropdown',
+            'multiple'                                  => 1,
+            PluginFieldsContainer::getForeignKeyField() => $container->getID(),
+            'ranking'                                   => 1,
+            'is_active'                                 => 1,
+            'is_readonly'                               => 0,
+            'default_value'                             => [5, 6],
+        ], ['default_value']);
+        $this->assertSame('[5,6]', $field->fields['default_value']);
+
+        // Update without default_value in the input: the default must be kept
+        $this->updateItem(PluginFieldsField::class, $field->getID(), ['label' => 'Cities renamed']);
+        $this->assertTrue($field->getFromDB($field->getID()));
+        $this->assertSame('Cities renamed', $field->fields['label']);
+        $this->assertSame('[5,6]', $field->fields['default_value']);
+
+        // Update with a new default_value: the default must be replaced
+        $this->updateItem(PluginFieldsField::class, $field->getID(), ['default_value' => [7]], ['default_value']);
+        $this->assertTrue($field->getFromDB($field->getID()));
+        $this->assertSame('[7]', $field->fields['default_value']);
     }
 
     public static function provideFieldTypesForSearchDefaultValue(): iterable
