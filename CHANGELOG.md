@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - Fix blocks and dropdown values left in a deleted entity: declare their entity relation so it is checked and replaced on entity deletion
 - Fix slow page loads when many entities are active: the containers available to the user were computed with one query per container on every request
 - Fix item clone failing when a mandatory GLPI item field is in an "Insert in form" block
+- Fix slow forms, lists and saves on large databases: label translations, field definitions and block lists were queried again for every label, list cell and request
 
 ## [1.25.1] - 2026-10-28
 
