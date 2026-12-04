@@ -43,6 +43,7 @@ use Entity;
 use Location;
 use Notification;
 use Problem;
+use Supplier;
 use User;
 
 require_once __DIR__ . '/../FieldTestCase.php';
@@ -525,6 +526,64 @@ final class ContainerItemUpdateTest extends DbTestCase
         $this->hasNoSessionMessage(ERROR);
         $this->assertSame(Ticket::ASSIGNED, $ticket->fields['status']);
         $this->assertFalse($this->getPluginFieldValues(Ticket::class, $ticket->getID(), $container->getID()));
+    }
+
+    public function testAssignTechnicianIsNotBlockedByFieldMandatoryForAssignedStatus(): void
+    {
+        $this->login();
+
+        [$container, $field] = $this->createContainerWithFieldMandatoryForStatus('Mandatory When Assigned Container', Ticket::ASSIGNED);
+        $field_name = $field->fields['name'];
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Ticket without technician',
+            'content'     => 'Test assignment',
+            'entities_id' => 0,
+        ]);
+        $this->assertSame(Ticket::INCOMING, $ticket->fields['status']);
+
+        // the ticket form submits the dom container, its empty field and the current status
+        $_REQUEST['c_id'] = $container->getID();
+
+        $this->updateItem(Ticket::class, $ticket->getID(), [
+            'status'      => Ticket::INCOMING,
+            '_actors'     => [
+                'assign' => [
+                    ['itemtype' => User::class, 'items_id' => getItemByTypeName(User::class, 'tech', true)],
+                ],
+            ],
+            $field_name   => '',
+        ], ['status', '_actors', $field_name]);
+        $this->hasNoSessionMessage(ERROR);
+
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertSame(Ticket::ASSIGNED, $ticket->fields['status']);
+    }
+
+    public function testManualStatusChangeIsStillBlockedByFieldMandatoryForThisStatus(): void
+    {
+        $this->login();
+
+        [$container, $field] = $this->createContainerWithFieldMandatoryForStatus('Mandatory When Solved Container', Ticket::SOLVED);
+        $field_name = $field->fields['name'];
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Ticket to solve',
+            'content'     => 'Test solve',
+            'entities_id' => 0,
+        ]);
+
+        $_REQUEST['c_id'] = $container->getID();
+
+        $this->assertFalse($ticket->update([
+            'id'        => $ticket->getID(),
+            'status'    => Ticket::SOLVED,
+            $field_name => '',
+        ]));
+        $this->hasSessionMessages(ERROR, ['Some mandatory fields are empty : Mandatory For Status Field']);
+
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertSame(Ticket::INCOMING, $ticket->fields['status']);
     }
 
     public function testCreateIsNotBlockedForInventoryCreatedItem(): void
@@ -1257,6 +1316,53 @@ final class ContainerItemUpdateTest extends DbTestCase
             __('Some mandatory fields are empty', 'fields'),
             ERROR,
         );
+    }
+
+    public function testCloneThroughMassiveActionIsNotBlockedByMandatoryGlpiItemField(): void
+    {
+        $this->login();
+
+        $container = $this->createFieldContainer([
+            'label'        => 'Mandatory GLPI item Clone Container',
+            'type'         => 'dom',
+            'itemtypes'    => [Computer::class],
+            'is_active'    => 1,
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+        ]);
+        $field = $this->createField([
+            'label'                                     => 'Mandatory GLPI item',
+            'type'                                      => 'glpi_item',
+            PluginFieldsContainer::getForeignKeyField() => $container->getID(),
+            'ranking'                                   => 1,
+            'is_active'                                 => 1,
+            'is_readonly'                               => 0,
+            'mandatory'                                 => 1,
+            'allowed_values'                            => [Supplier::class],
+        ]);
+        $itemtype_key = 'itemtype_' . $field->fields['name'];
+        $items_id_key = 'items_id_' . $field->fields['name'];
+
+        $supplier = $this->createItem(Supplier::class, [
+            'name'        => 'Supplier for clone',
+            'entities_id' => 0,
+        ]);
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Computer with mandatory GLPI item',
+            'entities_id' => 0,
+            $itemtype_key => Supplier::class,
+            $items_id_key => $supplier->getID(),
+        ], [$itemtype_key, $items_id_key]);
+
+        // The "Clone" massive action, also used from the item form, does not submit the plugin fields
+        $_REQUEST['massiveaction'] = 1;
+        try {
+            $clone_id = $computer->clone();
+        } finally {
+            unset($_REQUEST['massiveaction']);
+        }
+
+        $this->assertGreaterThan(0, $clone_id, 'Clone must not be blocked by a mandatory GLPI item field.');
     }
 
     public function testCloneThroughMassiveActionIsNotBlockedByMandatoryDropdownWithEmptyDefault(): void

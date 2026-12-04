@@ -35,6 +35,8 @@ use Glpi\Form\Question;
 use PluginFieldsContainer;
 use PluginFieldsField;
 use PluginFieldsQuestionType;
+use PluginFieldsStatusOverride;
+use Ticket;
 
 trait FieldTestTrait
 {
@@ -110,5 +112,43 @@ trait FieldTestTrait
         $DB->clearSchemaCache();
 
         return $field;
+    }
+
+    /**
+     * Create a dom container with a text field mandatory only for the given ticket status
+     *
+     * @return array{PluginFieldsContainer, PluginFieldsField}
+     */
+    public function createContainerWithFieldMandatoryForStatus(string $label, int $status): array
+    {
+        $container = $this->createFieldContainer([
+            'label'        => $label,
+            'type'         => 'dom',
+            'itemtypes'    => [Ticket::class],
+            'is_active'    => 1,
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+        ]);
+
+        $field = $this->createField([
+            'label'                                     => 'Mandatory For Status Field',
+            'type'                                      => 'text',
+            PluginFieldsContainer::getForeignKeyField() => $container->getID(),
+            'ranking'                                   => 1,
+            'is_active'                                 => 1,
+            'is_readonly'                               => 0,
+            'mandatory'                                 => 0,
+        ]);
+
+        $this->createItem(PluginFieldsStatusOverride::class, [
+            PluginFieldsContainer::getForeignKeyField() => $container->getID(),
+            'plugin_fields_fields_id'                   => $field->getID(),
+            'itemtype'                                  => Ticket::class,
+            'states'                                    => [$status],
+            'is_readonly'                               => 0,
+            'mandatory'                                 => 1,
+        ], ['states', PluginFieldsContainer::getForeignKeyField()]);
+
+        return [$container, $field];
     }
 }
