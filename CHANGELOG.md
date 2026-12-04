@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - Fix GenericObject migration error message to name the required 3.0.x version
 - Fix sort on number fields: values were sorted as text (`1000`, `12345`, `1500`, `999`)
 - Fix blocks and dropdown values left in a deleted entity: declare their entity relation so it is checked and replaced on entity deletion
-- Fix slow forms, lists and saves on large databases: block values were read without using their index, and label translations, field definitions and block lists were queried again for every label, list cell and request
+- Fix slow forms, lists and saves on large databases: label translations, field definitions and block lists were queried again for every label, list cell and request
 
 ## [1.24.7] - 2026-10-28
 
