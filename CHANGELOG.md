@@ -13,7 +13,15 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Fixed
 
+<<<<<<< HEAD
 - Remove redundant variable initialization in the question type AJAX controller
+=======
+- Fix item creation failing when a read-only dropdown field has a default value that is not a valid id
+- Fix default values of inactive fields being saved on item creation
+- Fix form submission error when a multiple dropdown field question is left empty
+- Fix search criterion value on multiple dropdown fields being reset after a search, which emptied the criterion when sorting or paging results
+- Fix item clone failing when a mandatory GLPI item field is in an "Insert in form" block
+>>>>>>> c47e414 (Fix dropdown default values and inactive fields on item creation (#1382))
 - Fix `Some mandatory fields are empty` error displayed when creating an item with an assigned technician
 - Fix item creation failing when a Yes/No field has a non boolean default value
 - Fix slow display and save of items with additional fields when the values tables are large
