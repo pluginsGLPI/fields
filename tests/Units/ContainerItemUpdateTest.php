@@ -526,6 +526,64 @@ final class ContainerItemUpdateTest extends DbTestCase
         $this->assertFalse($this->getPluginFieldValues(Ticket::class, $ticket->getID(), $container->getID()));
     }
 
+    public function testAssignTechnicianIsNotBlockedByFieldMandatoryForAssignedStatus(): void
+    {
+        $this->login();
+
+        [$container, $field] = $this->createContainerWithFieldMandatoryForStatus('Mandatory When Assigned Container', Ticket::ASSIGNED);
+        $field_name = $field->fields['name'];
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Ticket without technician',
+            'content'     => 'Test assignment',
+            'entities_id' => 0,
+        ]);
+        $this->assertSame(Ticket::INCOMING, $ticket->fields['status']);
+
+        // the ticket form submits the dom container, its empty field and the current status
+        $_REQUEST['c_id'] = $container->getID();
+
+        $this->updateItem(Ticket::class, $ticket->getID(), [
+            'status'      => Ticket::INCOMING,
+            '_actors'     => [
+                'assign' => [
+                    ['itemtype' => User::class, 'items_id' => getItemByTypeName(User::class, 'tech', true)],
+                ],
+            ],
+            $field_name   => '',
+        ], ['status', '_actors', $field_name]);
+        $this->hasNoSessionMessage(ERROR);
+
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertSame(Ticket::ASSIGNED, $ticket->fields['status']);
+    }
+
+    public function testManualStatusChangeIsStillBlockedByFieldMandatoryForThisStatus(): void
+    {
+        $this->login();
+
+        [$container, $field] = $this->createContainerWithFieldMandatoryForStatus('Mandatory When Solved Container', Ticket::SOLVED);
+        $field_name = $field->fields['name'];
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Ticket to solve',
+            'content'     => 'Test solve',
+            'entities_id' => 0,
+        ]);
+
+        $_REQUEST['c_id'] = $container->getID();
+
+        $this->assertFalse($ticket->update([
+            'id'        => $ticket->getID(),
+            'status'    => Ticket::SOLVED,
+            $field_name => '',
+        ]));
+        $this->hasSessionMessages(ERROR, ['Some mandatory fields are empty : Mandatory For Status Field']);
+
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertSame(Ticket::INCOMING, $ticket->fields['status']);
+    }
+
     public function testCreateIsNotBlockedForInventoryCreatedItem(): void
     {
         $this->login();
