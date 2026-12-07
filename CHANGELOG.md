@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 ### Fixed
 
 - Remove redundant variable initialization in the question type AJAX controller
+- Fix item creation failing when a read-only dropdown field has a default value that is not a valid id
+- Fix default values of inactive fields being saved on item creation
 - Fix `Some mandatory fields are empty` error displayed when creating an item with an assigned technician
 - Fix item creation failing when a Yes/No field has a non boolean default value
 - Fix ticket staying in the *New* status when a technician is assigned while a field is mandatory for the *Processing (assigned)* status
