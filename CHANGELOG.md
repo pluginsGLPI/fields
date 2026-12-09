@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 ### Fixed
 
 - Remove redundant variable initialization in the question type AJAX controller
+- Fix form submission error when a multiple dropdown field question is left empty
 - Fix item creation failing when a read-only dropdown field has a default value that is not a valid id
 - Fix default values of inactive fields being saved on item creation
 - Fix `Some mandatory fields are empty` error displayed when creating an item with an assigned technician
