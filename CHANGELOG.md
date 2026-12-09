@@ -5,12 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
-## [Unreleased]
+## [UNRELEASED]
+
+### Changed
+
+- Make the plugin compatible with the Content Security Policy
 
 ### Fixed
 
 - Remove redundant variable initialization in the question type AJAX controller
 - Fix form submission error when a multiple dropdown field question is left empty
+- Fix item creation failing when a read-only dropdown field has a default value that is not a valid id
+- Fix default values of inactive fields being saved on item creation
+- Fix `Some mandatory fields are empty` error displayed when creating an item with an assigned technician
+- Fix item creation failing when a Yes/No field has a non boolean default value
+- Fix ticket staying in the *New* status when a technician is assigned while a field is mandatory for the *Processing (assigned)* status
+- Fix slow display and save of items with additional fields when the values tables are large
+- Fix search on number fields: `is` / `is not` ignoring values from 1000, `<` / `>` comparing values as text, and `is not` excluding items without value
+- Fix GenericObject migration error message to name the required 3.0.x version
+- Fix blocks and dropdown values left in a deleted entity: declare their entity relation so it is checked and replaced on entity deletion
+- Fix slow page loads when many entities are active: the containers available to the user were computed with one query per container on every request
+- Fix item clone failing when a mandatory GLPI item field is in an "Insert in form" block
+- Fix slow forms, lists and saves on large databases: label translations, field definitions and block lists were queried again for every label, list cell and request
+- Fix item clone failing when a mandatory dropdown field has an empty default value
 
 ## [1.25.1] - 2026-10-28
 

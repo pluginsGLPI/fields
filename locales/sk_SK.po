@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: GLPI Plugin - Fields\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-08 04:01+0000\n"
+"POT-Creation-Date: 2026-12-08 09:25+0000\n"
 "PO-Revision-Date: 2015-09-18 09:34+0000\n"
 "Last-Translator: feonsu <feonsu@gmail.com>, 2023-2026\n"
 "Language-Team: Slovak (Slovakia) (http://app.transifex.com/teclib/glpi-plugin-plugin-fields/language/sk_SK/)\n"
@@ -18,7 +18,11 @@ msgstr ""
 "Language: sk_SK\n"
 "Plural-Forms: nplurals=4; plural=(n % 1 == 0 && n == 1 ? 0 : n % 1 == 0 && n >= 2 && n <= 4 ? 1 : n % 1 != 0 ? 2: 3);\n"
 
-#: templates/container_display_conditions.html.twig
+#: templates/fields.html.twig
+msgid "show"
+msgstr "zobraziť"
+
+#: templates/container_display_conditions.html.twig public/js/fields.js:66
 msgid "Add condition to hide block"
 msgstr "Pridať podmienku na skrytie bloku"
 
@@ -31,24 +35,7 @@ msgstr[1] "Podmienky na skrytie bloku"
 msgstr[2] "Podmienky na skrytie bloku"
 msgstr[3] "Podmienky na skrytie bloku"
 
-#: templates/forms/status_override.html.twig inc/field.class.php:281
-msgid "Field"
-msgstr "Pole"
-
-#: templates/forms/status_override.html.twig inc/field.class.php:695
-#: inc/field.class.php:875
-msgid "Read only"
-msgstr "Iba na čítanie"
-
-#: templates/fields.html.twig
-msgid "show"
-msgstr "zobraziť"
-
-#: templates/destinationfield.html.twig
-msgid "Bind additional fields to the destination"
-msgstr "Pripojiť dodatočné polia k cieľu"
-
-#: templates/status_overrides.html.twig
+#: templates/status_overrides.html.twig public/js/fields.js:104
 msgid "Add new status override"
 msgstr "Pridať nové prepísanie stavu"
 
@@ -60,83 +47,18 @@ msgstr "Prepísania stavov"
 msgid "No item found"
 msgstr "Nenašla sa žiadna položka"
 
-#: front/container.php:34 front/container.form.php:83
-#: inc/destinationfield.class.php:50 inc/menu.class.php:37 setup.php:237
-msgid "Additional fields"
-msgstr "Dodatočné polia"
+#: templates/forms/status_override.html.twig inc/field.class.php:332
+msgid "Field"
+msgstr "Pole"
 
-#: inc/statusoverride.class.php:91
-msgid "Override by status"
-msgstr "Prepísanie podľa stavu"
+#: templates/forms/status_override.html.twig inc/field.class.php:762
+#: inc/field.class.php:944
+msgid "Read only"
+msgstr "Iba na čítanie"
 
-#: inc/toolbox.class.php:122
-msgid "Fix fields names"
-msgstr "Opraviť názvy polí"
-
-#: inc/toolbox.class.php:331
-msgid "Component items"
-msgstr "Položky komponentov"
-
-#: inc/checkdatabasecommand.class.php:42
-msgid "Check database to detect inconsistencies."
-msgstr "Kontrola databázy na zistenie nekonzistencií."
-
-#: inc/checkdatabasecommand.class.php:44
-msgid "This command will check database to detect following inconsistencies:"
-msgstr "Tento príkaz skontroluje databázu na zistenie nasledujúcich nekonzistencií:"
-
-#: inc/checkdatabasecommand.class.php:47
-#, php-format
-msgid ""
-"- some deleted fields may still be present in database (bug introduced in "
-"version %s and fixed in version %s)"
-msgstr "- niektoré vymazané polia sa môžu stále nachádzať v databáze (chyba zavedená vo verzii %s a opravená vo verzii %s)"
-
-#: inc/checkdatabasecommand.class.php:57
-msgid "Use this option to actually fix database"
-msgstr "Použite túto voľbu na skutočnú opravu databázy"
-
-#: inc/checkdatabasecommand.class.php:72
-msgid "Everything is in order - no action needed."
-msgstr "Všetko je v poriadku - nevyžaduje sa žiadna akcia."
-
-#: inc/checkdatabasecommand.class.php:80
-#, php-format
-msgid ""
-"Database was containing orphaned data from %s improperly deleted field(s)."
-msgstr "Databáza obsahovala osamotené dáta z %s neplatne vymazaných polí."
-
-#: inc/checkdatabasecommand.class.php:81
-#, php-format
-msgid "Database contains orphaned data from %s improperly deleted field(s)."
-msgstr "Databáza obsahuje osamotené dáta z %s neplatne vymazaných polí."
-
-#: inc/checkdatabasecommand.class.php:87
-#, php-format
-msgid "-> \"%s.%s\" has been deleted."
-msgstr "-> \"%s.%s\" bola vymazaná."
-
-#: inc/checkdatabasecommand.class.php:88
-#, php-format
-msgid "-> \"%s.%s\" should be deleted."
-msgstr "-> \"%s.%s\" by mala byť vymazaná."
-
-#: inc/checkdatabasecommand.class.php:97
-#, php-format
-msgid "Run \"%s\" to fix database inconsistencies."
-msgstr "Spustite \"%s\" na opravu nekonzistencií databázy."
-
-#: inc/dropdown.class.php:79
-msgid "Updating generated dropdown files"
-msgstr "Aktualizácia vygenerovaných súborov rozbaľovacích ponúk"
-
-#: inc/labeltranslation.class.php:238
-msgid "Language"
-msgstr "Jazyk"
-
-#: inc/labeltranslation.class.php:239
-msgid "Label"
-msgstr "Popisok"
+#: templates/destinationfield.html.twig
+msgid "Bind additional fields to the destination"
+msgstr "Pripojiť dodatočné polia k cieľu"
 
 #: inc/command/regeneratefilescommand.class.php:43
 msgid "Regenerates containers files."
@@ -168,170 +90,350 @@ msgstr "regulárny výraz zodpovedá"
 msgid "You must specify an item type, search option and condition."
 msgstr "Musíte špecifikovať typ položky, možnosť hľadania a podmienku."
 
-#: inc/container.class.php:54
-msgid "Regenerate container files"
-msgstr "Znova generovať kontajnerové súbory"
+#: inc/menu.class.php:37 inc/destinationfield.class.php:50 setup.php:240
+#: front/container.php:34 front/container.form.php:87
+msgid "Additional fields"
+msgstr "Dodatočné polia"
 
-#: inc/container.class.php:55 inc/container.class.php:971
-msgid "Export to YAML"
-msgstr "Export do YAML"
-
-#: inc/container.class.php:273
-msgid "Regenerate containers files"
-msgstr "Znova generovať kontajnerové súbory"
-
-#: inc/container.class.php:294
-msgid "Fix container names"
-msgstr "Opraviť názvy kontajnerov"
-
-#: inc/container.class.php:442
-msgid "Updating generated containers files"
-msgstr "Aktualizácia vygenerovaných kontajnerových súborov"
-
-#: inc/container.class.php:632 inc/container.class.php:674
-msgid "At least one selected object is not a valid element type"
-msgstr ""
-
-#: inc/container.class.php:686
-msgid ""
-"You cannot add several blocks with type 'Insertion in the form' on same "
-"object"
-msgstr "Nemôžete pridať niekoľko blokov typu \"Vloženie do formulára\" na rovnaký objekt"
-
-#: inc/container.class.php:702
-msgid ""
-"You cannot add several blocks with type 'Insertion in the form of a specific"
-" tab' on same object tab"
-msgstr "Nemôžete pridať niekoľko blokov typu \"Vloženie do formulára konkrétnej karty\" na rovnakú kartu objektu"
-
-#: inc/container.class.php:713
-msgid ""
-"At least one selected object cannot be linked with type 'Insertion in the "
-"form of a specific tab'."
-msgstr ""
-
-#: inc/container.class.php:727
-msgid ""
-"Container name is too long for database (digits in name are replaced by "
-"characters, try to remove them)"
-msgstr "Názov kontajneru je pre databázu príliš dlhý (číslice v názve sú nahradené znakmi, skúste ich vymazať)"
-
-#: inc/container.class.php:742
-msgid "You cannot add several blocs with identical name on same object"
-msgstr "Nemôžete pridať niekoľko blokov s identickým názvom na rovnaký objekt"
-
-#: inc/container.class.php:959
-msgid "Block"
-msgstr "Blok"
-
-#: inc/container.class.php:1073
-msgid "Tab"
-msgstr "Karta"
-
-#: inc/container.class.php:1235
-msgid "Add tab"
-msgstr "Pridať kartu"
-
-#: inc/container.class.php:1236
-msgid "Insertion in the form (before save button)"
-msgstr "Vloženie do formulára (pred tlačidlo uložiť)"
-
-#: inc/container.class.php:1237
-msgid "Insertion in the form of a specific tab (before save button)"
-msgstr "Vloženie do formulára konkrétnej karty (pred tlačidlo uložiť)"
-
-#: inc/container.class.php:1820
-msgid "Some mandatory fields are empty"
-msgstr "Niektoré povinné polia sú prázdne"
-
-#: inc/container.class.php:1824
-msgid ""
-"The form or source creating this item does not provide the mandatory fields "
-"above: map them to it, or make them optional."
-msgstr ""
-
-#: inc/container.class.php:1832
-msgid "Some numeric fields contains non numeric values"
-msgstr "Niektoré číselné polia obsahujú nečíselné hodnoty"
-
-#: inc/container.class.php:1837
-msgid "Some URL fields contains invalid links"
-msgstr "Niektoré URL polia obsahujú neplatné odkazy"
-
-#: inc/container.class.php:1842
-msgid "Some item fields reference an invalid item"
-msgstr ""
-
-#: inc/field.class.php:296 inc/field.class.php:323
+#: inc/field.class.php:355 inc/field.class.php:382
 msgid ""
 "Field name is too long for database (digits in name are replaced by "
 "characters, try to remove them)"
 msgstr "Názov poľa je pre databázu príliš dlhý (číslice v názve sú nahradené znakmi, skúste ich vymazať)"
 
-#: inc/field.class.php:315
+#: inc/field.class.php:374
 msgid "You cannot add same field 'dropdown' on same block"
 msgstr "Nemôžete pridať rovnaké pole \"rozbaľovacia ponuka\" na rovnaký blok"
 
-#: inc/field.class.php:407
+#: inc/field.class.php:477
 #, php-format
 msgid "The field \"%s\" cannot be deleted because it is used in a form question"
 msgstr "Pole \"%s\" nemožno zmazať, pretože sa používa v otázke formulára"
 
-#: inc/field.class.php:613
+#: inc/field.class.php:683
 msgid "Fields"
 msgstr "Polia"
 
-#: inc/field.class.php:678
+#: inc/field.class.php:745
 msgid "Add a new field"
 msgstr "Pridať nové pole"
 
-#: inc/field.class.php:682
+#: inc/field.class.php:749
 msgid "No field for this block"
 msgstr "Žiadne pole pre tento blok"
 
-#: inc/field.class.php:1467
+#: inc/field.class.php:1579
 msgid "Header"
-msgstr ""
+msgstr "Hlavička"
 
-#: inc/field.class.php:1468
+#: inc/field.class.php:1580
 msgid "Text (single line)"
-msgstr ""
+msgstr "Text (jeden riadok)"
 
-#: inc/field.class.php:1469
+#: inc/field.class.php:1581
 msgid "Text (multiples lines)"
-msgstr ""
+msgstr "Text (viacero riadkov)"
 
-#: inc/field.class.php:1470
+#: inc/field.class.php:1582
 msgid "Rich Text"
-msgstr ""
+msgstr "Formátovaný text"
 
-#: inc/field.class.php:1471
+#: inc/field.class.php:1583
 msgid "Number"
-msgstr ""
+msgstr "Číslo"
 
-#: inc/field.class.php:1472
+#: inc/field.class.php:1584
 msgid "URL"
-msgstr ""
+msgstr "URL"
 
-#: inc/field.class.php:1473
+#: inc/field.class.php:1585
 msgid "Dropdown"
-msgstr ""
+msgstr "Rozbaľovacia ponuka"
 
-#: inc/field.class.php:1474
+#: inc/field.class.php:1586
 msgid "Yes/No"
-msgstr ""
+msgstr "Áno/Nie"
 
-#: inc/field.class.php:1475
+#: inc/field.class.php:1587
 msgid "Date"
-msgstr ""
+msgstr "Dátum"
 
-#: inc/field.class.php:1476
+#: inc/field.class.php:1588
 msgid "Date & time"
-msgstr ""
+msgstr "Dátum a čas"
 
-#: inc/field.class.php:1477
+#: inc/field.class.php:1589
 msgid "GLPI item"
-msgstr ""
+msgstr "GLPI položka"
+
+#: inc/checkdatabasecommand.class.php:42
+msgid "Check database to detect inconsistencies."
+msgstr "Kontrola databázy na zistenie nekonzistencií."
+
+#: inc/checkdatabasecommand.class.php:44
+msgid "This command will check database to detect following inconsistencies:"
+msgstr "Tento príkaz skontroluje databázu na zistenie nasledujúcich nekonzistencií:"
+
+#: inc/checkdatabasecommand.class.php:47
+#, php-format
+msgid ""
+"- some deleted fields may still be present in database (bug introduced in "
+"version %s and fixed in version %s)"
+msgstr "- niektoré vymazané polia sa môžu stále nachádzať v databáze (chyba zavedená vo verzii %s a opravená vo verzii %s)"
+
+#: inc/checkdatabasecommand.class.php:52
+msgid ""
+"- container/item type pairs with no matching table, or tables with no "
+"matching container/item type pair"
+msgstr "- páry typu kontajner/položka bez zodpovedajúcej tabuľky, alebo tabuľky bez zodpovedajúceho páru typu kontajner/položka"
+
+#: inc/checkdatabasecommand.class.php:59
+msgid "Use this option to actually fix database"
+msgstr "Použite túto voľbu na skutočnú opravu databázy"
+
+#: inc/checkdatabasecommand.class.php:75
+msgid "Everything is in order - no action needed."
+msgstr "Všetko je v poriadku - nevyžaduje sa žiadna akcia."
+
+#: inc/checkdatabasecommand.class.php:83
+#, php-format
+msgid ""
+"Database was containing orphaned data from %s improperly deleted field(s)."
+msgstr "Databáza obsahovala osamotené dáta z %s neplatne vymazaných polí."
+
+#: inc/checkdatabasecommand.class.php:84
+#, php-format
+msgid "Database contains orphaned data from %s improperly deleted field(s)."
+msgstr "Databáza obsahuje osamotené dáta z %s neplatne vymazaných polí."
+
+#: inc/checkdatabasecommand.class.php:90
+#, php-format
+msgid "-> \"%s.%s\" has been deleted."
+msgstr "-> \"%s.%s\" bola vymazaná."
+
+#: inc/checkdatabasecommand.class.php:91
+#, php-format
+msgid "-> \"%s.%s\" should be deleted."
+msgstr "-> \"%s.%s\" by mala byť vymazaná."
+
+#: inc/checkdatabasecommand.class.php:100
+#, php-format
+msgid "Run \"%s\" to fix database inconsistencies."
+msgstr "Spustite \"%s\" na opravu nekonzistencií databázy."
+
+#: inc/checkdatabasecommand.class.php:112
+#, php-format
+msgid "%d container/item type pair(s) have no matching table."
+msgstr "%d páry typu kontajner/položka nemajú zodpovedajúcu tabuľku."
+
+#: inc/checkdatabasecommand.class.php:117
+#, php-format
+msgid "-> container #%d (%s): expected table \"%s\" not found"
+msgstr "->  kontajner č. %d (%s): očakávaná tabuľka „%s“ sa nenašla"
+
+#: inc/checkdatabasecommand.class.php:127
+#, php-format
+msgid "%d table(s) do not match any container/item type pair."
+msgstr "%d tabuľky nezodpovedajú žiadnemu páru typu kontajner/položka."
+
+#: inc/toolbox.class.php:122
+msgid "Fix fields names"
+msgstr "Opraviť názvy polí"
+
+#: inc/toolbox.class.php:331
+msgid "Component items"
+msgstr "Položky komponentov"
+
+#: inc/statusoverride.class.php:91
+msgid "Override by status"
+msgstr "Prepísanie podľa stavu"
+
+#: inc/container.class.php:62
+msgid "Regenerate container files"
+msgstr "Znova generovať kontajnerové súbory"
+
+#: inc/container.class.php:63 inc/container.class.php:1299
+msgid "Export to YAML"
+msgstr "Export do YAML"
+
+#: inc/container.class.php:295
+#, php-format
+msgid ""
+"Container #%1$d (%2$s) disabled: table name too long. Rename it from its "
+"edit form to reactivate it."
+msgstr "Kontajner č. %1$d (%2$s) bol deaktivovaný: názov tabuľky je príliš dlhý. Premenujte ho vo formulári na úpravu, aby ste ho znova aktivovali."
+
+#: inc/container.class.php:329
+msgid "Regenerate containers files"
+msgstr "Znova generovať kontajnerové súbory"
+
+#: inc/container.class.php:350
+msgid "Fix container names"
+msgstr "Opraviť názvy kontajnerov"
+
+#: inc/container.class.php:498
+msgid "Updating generated containers files"
+msgstr "Aktualizácia vygenerovaných kontajnerových súborov"
+
+#: inc/container.class.php:703 inc/container.class.php:777
+msgid "At least one selected object is not a valid element type"
+msgstr "Aspoň jeden vybraný objekt nie je platným typom prvku"
+
+#: inc/container.class.php:715
+msgid "Table name too long: rename the container to reactivate it."
+msgstr "Názov tabuľky je príliš dlhý: premenujte kontajner, aby ste ho znova aktivovali."
+
+#: inc/container.class.php:789
+msgid ""
+"You cannot add several blocks with type 'Insertion in the form' on same "
+"object"
+msgstr "Nemôžete pridať niekoľko blokov typu \"Vloženie do formulára\" na rovnaký objekt"
+
+#: inc/container.class.php:805
+msgid ""
+"You cannot add several blocks with type 'Insertion in the form of a specific"
+" tab' on same object tab"
+msgstr "Nemôžete pridať niekoľko blokov typu \"Vloženie do formulára konkrétnej karty\" na rovnakú kartu objektu"
+
+#: inc/container.class.php:816
+msgid ""
+"At least one selected object cannot be linked with type 'Insertion in the "
+"form of a specific tab'."
+msgstr "Aspoň jeden vybraný objekt nemožno prepojiť s typom „Vloženie do formulára konkrétnej karty“."
+
+#: inc/container.class.php:830
+msgid ""
+"Container name is too long for database (digits in name are replaced by "
+"characters, try to remove them)"
+msgstr "Názov kontajneru je pre databázu príliš dlhý (číslice v názve sú nahradené znakmi, skúste ich vymazať)"
+
+#: inc/container.class.php:845
+msgid "You cannot add several blocs with identical name on same object"
+msgstr "Nemôžete pridať niekoľko blokov s identickým názvom na rovnaký objekt"
+
+#: inc/container.class.php:1086
+msgid "Block"
+msgstr "Blok"
+
+#: inc/container.class.php:1102
+#, php-format
+msgid "Unknown container #%d."
+msgstr "Neplatný kontajner č. %d."
+
+#: inc/container.class.php:1109
+msgid "No associated item type."
+msgstr "Nie je priradený žiadny typ položky."
+
+#: inc/container.class.php:1115
+msgid "Container is not oversized."
+msgstr "Kontajner nie je nadrozmerný."
+
+#: inc/container.class.php:1122
+msgid "Invalid name."
+msgstr "Neplatný nýzov."
+
+#: inc/container.class.php:1140
+#, php-format
+msgid "Still too long: %s."
+msgstr "Stále príliš dlhé: %s."
+
+#: inc/container.class.php:1155
+msgid "Name already used for this item type."
+msgstr "Názov sa už používa pre položku tohto typu"
+
+#: inc/container.class.php:1173
+#, php-format
+msgid "Table %s already exists."
+msgstr "Tabuľka %s už existuje."
+
+#: inc/container.class.php:1217
+#, php-format
+msgid "Renamed to \"%s\" and reactivated, existing data preserved."
+msgstr "Premenované na „%s“ a znova aktivované, existujúce údaje boli zachované."
+
+#: inc/container.class.php:1218
+#, php-format
+msgid "Renamed to \"%s\" and reactivated, no existing data found."
+msgstr "Premenované na „%s“ a znova aktivované, neboli nájdené žiadne existujúce údaje."
+
+#: inc/container.class.php:1401
+msgid "Tab"
+msgstr "Karta"
+
+#: inc/container.class.php:1434
+#, php-format
+msgid "Table name too long (%s):"
+msgstr "Názov tabuľky je príliš dlhý (%s):"
+
+#: inc/container.class.php:1437
+msgid "New name"
+msgstr "Nový názov"
+
+#: inc/container.class.php:1440
+msgid "Rename and reactivate"
+msgstr "Premenovať a znova aktivovať"
+
+#: inc/container.class.php:1588
+msgid "Add tab"
+msgstr "Pridať kartu"
+
+#: inc/container.class.php:1589
+msgid "Insertion in the form (before save button)"
+msgstr "Vloženie do formulára (pred tlačidlo uložiť)"
+
+#: inc/container.class.php:1590
+msgid "Insertion in the form of a specific tab (before save button)"
+msgstr "Vloženie do formulára konkrétnej karty (pred tlačidlo uložiť)"
+
+#: inc/container.class.php:2186
+msgid "Some mandatory fields are empty"
+msgstr "Niektoré povinné polia sú prázdne"
+
+#: inc/container.class.php:2190
+msgid ""
+"The form or source creating this item does not provide the mandatory fields "
+"above: map them to it, or make them optional."
+msgstr "Formulár alebo zdroj, ktorý túto položku vytvára, neposkytuje vyššie uvedené povinné polia: namapujte ich na neho alebo ich nastavte ako nepovinné."
+
+#: inc/container.class.php:2198
+msgid "Some numeric fields contains non numeric values"
+msgstr "Niektoré číselné polia obsahujú nečíselné hodnoty"
+
+#: inc/container.class.php:2203
+msgid "Some URL fields contains invalid links"
+msgstr "Niektoré URL polia obsahujú neplatné odkazy"
+
+#: inc/container.class.php:2208
+msgid "Some item fields reference an invalid item"
+msgstr "Niektoré polia položky odkazujú na neplatnú položku"
+
+#: inc/container.class.php:2507
+msgid "You do not have the right to modify the fields of this item"
+msgstr "Nemáte oprávnenie upravovať polia tejto položky"
+
+#: inc/dropdown.class.php:79
+msgid "Updating generated dropdown files"
+msgstr "Aktualizácia vygenerovaných súborov rozbaľovacích ponúk"
+
+#: inc/labeltranslation.class.php:250
+msgid "Language"
+msgstr "Jazyk"
+
+#: inc/labeltranslation.class.php:251
+msgid "Label"
+msgstr "Popisok"
+
+#: hook.php:61 hook.php:65
+msgid "MySQL tables installation"
+msgstr "Inštalácia MySQL tabuliek"
+
+#: hook.php:118
+msgid "The plugin can't be uninstalled when the plugin is disabled"
+msgstr "Plugin nemožno odinštalovať ak je plugin vypnutý"
+
+#: hook.php:131
+msgid "MySQL tables uninstallation"
+msgstr "Odinštalovanie MySQL tabuliek"
 
 #: ajax/field_specific_fields.php:52
 msgid "Allowed values"
@@ -349,14 +451,10 @@ msgstr "Predvolená hodnota"
 msgid "Default value will be configurable once field will be created."
 msgstr "Predvolená hodnota bude konfigurovateľná po vytvorení poľa."
 
-#: hook.php:57 hook.php:61
-msgid "MySQL tables installation"
-msgstr "Inštalácia MySQL tabuliek"
+#: public/js/fields.js:48
+msgid "Edit condition to hide block"
+msgstr ""
 
-#: hook.php:114
-msgid "The plugin can't be uninstalled when the plugin is disabled"
-msgstr "Plugin nemožno odinštalovať ak je plugin vypnutý"
-
-#: hook.php:127
-msgid "MySQL tables uninstallation"
-msgstr "Odinštalovanie MySQL tabuliek"
+#: public/js/fields.js:86
+msgid "Edit status override"
+msgstr ""

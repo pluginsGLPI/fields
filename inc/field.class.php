@@ -127,6 +127,57 @@ class PluginFieldsField extends CommonDBChild
         // change default_value from varchar to longtext
         $migration->changeField($table, 'default_value', 'default_value', 'longtext');
 
+        // Yes/No default values were typed as free text, normalize them to 0/1
+        $yesno_fields = $DB->request([
+            'SELECT' => ['id', 'default_value'],
+            'FROM'   => $table,
+            'WHERE'  => [
+                'type' => 'yesno',
+                'NOT'  => ['default_value' => ['0', '1']],
+            ],
+        ]);
+        foreach ($yesno_fields as $yesno_field) {
+            $migration->addPostQuery(
+                $DB->buildUpdate(
+                    $table,
+                    ['default_value' => (string) self::normalizeYesNoValue($yesno_field['default_value'])],
+                    ['id' => $yesno_field['id']],
+                ),
+            );
+        }
+
+        // Single dropdown default values were typed as free text, an id is expected
+        $dropdown_criteria = [
+            'OR'   => [
+                ['type' => 'dropdown'],
+                ['type' => ['LIKE', 'dropdown-%']],
+            ],
+            'NOT'  => ['default_value' => ['']],
+        ];
+        // When upgrading from an old version, the multiple column is only added once the migration runs
+        if ($DB->fieldExists($table, 'multiple')) {
+            $dropdown_criteria['multiple'] = 0;
+        }
+
+        $dropdown_fields = $DB->request([
+            'SELECT' => ['id', 'default_value'],
+            'FROM'   => $table,
+            'WHERE'  => $dropdown_criteria,
+        ]);
+        foreach ($dropdown_fields as $dropdown_field) {
+            if (self::isDropdownIdValue($dropdown_field['default_value'])) {
+                continue;
+            }
+
+            $migration->addPostQuery(
+                $DB->buildUpdate(
+                    $table,
+                    ['default_value' => ''],
+                    ['id' => $dropdown_field['id']],
+                ),
+            );
+        }
+
         $toolbox = new PluginFieldsToolbox();
         $toolbox->fixFieldsNames($migration, ['NOT' => ['type' => 'dropdown']]);
 
@@ -288,6 +339,14 @@ class PluginFieldsField extends CommonDBChild
 
         if ($input['multiple'] ?? false) {
             $input['default_value'] = json_encode($input['default_value'] ?: []);
+        } elseif (($input['type'] ?? '') === 'yesno' && array_key_exists('default_value', $input)) {
+            $input['default_value'] = (string) self::normalizeYesNoValue($input['default_value']);
+        } elseif (
+            self::isDropdownType((string) ($input['type'] ?? ''))
+            && array_key_exists('default_value', $input)
+            && !self::isDropdownIdValue($input['default_value'])
+        ) {
+            $input['default_value'] = '';
         }
 
         //reject adding when field name is too long for mysql
@@ -368,6 +427,17 @@ class PluginFieldsField extends CommonDBChild
             && $this->fields['multiple']
         ) {
             $input['default_value'] = json_encode($input['default_value'] ?: []);
+        } elseif (
+            array_key_exists('default_value', $input)
+            && $this->fields['type'] === 'yesno'
+        ) {
+            $input['default_value'] = (string) self::normalizeYesNoValue($input['default_value']);
+        } elseif (
+            array_key_exists('default_value', $input)
+            && self::isDropdownType((string) $this->fields['type'])
+            && !self::isDropdownIdValue($input['default_value'])
+        ) {
+            $input['default_value'] = '';
         }
 
         return $input;
@@ -664,17 +734,14 @@ class PluginFieldsField extends CommonDBChild
             'plugin_fields_containers_id' => $cID,
             'id'                          => -1,
         ];
-        echo Html::scriptBlock('
-            viewAddField' . $cID . $rand . ' = function() {
-                $("#viewField' . $cID . $rand . '").load(
-                    "' . $CFG_GLPI['root_doc'] . '/ajax/viewsubitem.php",
-                    ' . json_encode($ajax_params) . '
-                );
-            };
-        ');
-
         echo "<div class='center'>"
-           . sprintf("<a href='javascript:viewAddField%s%d();'>", $cID, $rand);
+           . sprintf(
+               "<a href='#' data-fields-load-target='#viewField%s%d' data-fields-load-url='%s' data-fields-load-params='%s'>",
+               $cID,
+               $rand,
+               htmlescape($CFG_GLPI['root_doc'] . '/ajax/viewsubitem.php'),
+               htmlescape(json_encode($ajax_params)),
+           );
         echo __('Add a new field', 'fields') . '</a></div><br>';
 
         if (count($iterator) === 0) {
@@ -744,6 +811,8 @@ class PluginFieldsField extends CommonDBChild
                         } else {
                             echo Dropdown::getDropdownName($table, $this->fields['default_value']);
                         }
+                    } elseif ($this->fields['type'] === 'yesno') {
+                        echo Dropdown::getYesNo(self::getDefaultValue($this->fields));
                     } else {
                         echo htmlspecialchars((string) $this->fields['default_value']);
                     }
@@ -1170,7 +1239,17 @@ JAVASCRIPT,
     {
         $value = null;
 
-        if (in_array($field['type'], ['dropdown', 'yesno']) && $field['default_value'] === '') {
+        if ($field['type'] === 'yesno') {
+            // Yes/No values are stored in an integer column, ignore any non boolean default value
+            $value = self::normalizeYesNoValue($field['default_value']);
+        } elseif (
+            self::isDropdownType((string) $field['type'])
+            && (
+                ($field['type'] === 'dropdown' && $field['default_value'] === '')
+                || (empty($field['multiple']) && $field['default_value'] !== '' && !self::isDropdownIdValue($field['default_value']))
+            )
+        ) {
+            // A single dropdown is stored in an integer column, ignore any default value that is not an id
             $value = 0;
         } elseif ($field['default_value'] !== '') {
             $value = $field['default_value'];
@@ -1185,6 +1264,38 @@ JAVASCRIPT,
         }
 
         return $value;
+    }
+
+    /**
+     * Whether a field type is a dropdown (plugin dropdown or GLPI itemtype dropdown).
+     */
+    public static function isDropdownType(string $type): bool
+    {
+        return $type === 'dropdown' || str_starts_with($type, 'dropdown-');
+    }
+
+    /**
+     * Whether a default value of a single dropdown is a valid id (a non negative integer that fits in an INT column).
+     */
+    public static function isDropdownIdValue(mixed $value): bool
+    {
+        return is_int($value)
+            ? ($value >= 0 && $value <= 2147483647)
+            : (is_string($value) && ctype_digit($value) && (int) $value <= 2147483647);
+    }
+
+    /**
+     * Normalize a Yes/No value to 0 or 1.
+     */
+    public static function normalizeYesNoValue(mixed $value): int
+    {
+        if (filter_var($value, FILTER_VALIDATE_BOOL)) {
+            return 1;
+        }
+
+        // Free text values may also contain a localized "Yes" label
+        $value = mb_strtolower(trim((string) $value));
+        return in_array($value, ['oui', mb_strtolower(__('Yes'))], true) ? 1 : 0;
     }
 
     public static function prepareHtmlFields(
@@ -1235,6 +1346,7 @@ JAVASCRIPT,
             if ($obj instanceof CommonDBTM) {
                 $found_values = $obj->find(
                     [
+                        'itemtype'                    => $item::getType(),
                         'plugin_fields_containers_id' => $first_field['plugin_fields_containers_id'],
                         'items_id'                    => $item->getID(),
                     ],
@@ -1537,6 +1649,11 @@ JAVASCRIPT,
 
         $value = self::getDefaultValue($this->fields);
         if ($value === null) {
+            return;
+        }
+
+        // Yes/No columns already default to 0, no need to update existing items
+        if ($this->fields['type'] === 'yesno' && $value === 0) {
             return;
         }
 

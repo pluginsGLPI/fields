@@ -38,6 +38,14 @@ class PluginFieldsContainer extends CommonDBTM
 
     public static string $rightname = 'config';
 
+    /**
+     * Values of the items being added, not stored yet
+     */
+    private static ?WeakMap $pending_values = null;
+
+    /** @var array<int, array<string, mixed>>|null */
+    private static ?array $containers = null;
+
     public static function canCreate(): bool
     {
         return self::canUpdate();
@@ -850,6 +858,8 @@ class PluginFieldsContainer extends CommonDBTM
     // phpcs:ignore PSR1.Methods.CamelCapsMethodName
     public function post_addItem()
     {
+        self::$containers = null;
+
         if (!isset($this->input['clone']) || !$this->input['clone']) {
             //create profiles associated to this container
             PluginFieldsProfile::createForContainer($this);
@@ -969,6 +979,20 @@ class PluginFieldsContainer extends CommonDBTM
     }
 
     // phpcs:ignore PSR1.Methods.CamelCapsMethodName
+    public function post_updateItem($history = true)
+    {
+        parent::post_updateItem($history);
+        self::$containers = null;
+    }
+
+    // phpcs:ignore PSR1.Methods.CamelCapsMethodName
+    public function post_purgeItem()
+    {
+        parent::post_purgeItem();
+        self::$containers = null;
+    }
+
+    // phpcs:ignore PSR1.Methods.CamelCapsMethodName
     public function pre_deleteItem()
     {
         /** @var DBmysql $DB */
@@ -1050,7 +1074,7 @@ class PluginFieldsContainer extends CommonDBTM
                 }
 
                 $fields = new $classname();
-                $fields->deleteByCriteria(['items_id' => $item->fields['id']], true);
+                $fields->deleteByCriteria(['itemtype' => $itemtype, 'items_id' => $item->fields['id']], true);
             }
         }
 
@@ -1471,7 +1495,8 @@ HTML;
      */
     public static function showFormSubtype($params, $display = false)
     {
-        $out = "<script type='text/javascript'>jQuery('#tab_tr').hide();</script>";
+        $out = '';
+        $tab_tr_display = 'hide';
         if (isset($params['type']) && $params['type'] == 'domtab' && class_exists($params['itemtype'])) {
             $dbu = new DbUtils();
             $item = $dbu->getItemForItemtype($params['itemtype']);
@@ -1507,10 +1532,13 @@ HTML;
                             'display' => false,
                         ],
                     );
-                    $out .= "<script type='text/javascript'>jQuery('#tab_tr').show();</script>";
+                    $tab_tr_display = 'show';
                 }
             }
         }
+
+        $out .= sprintf("<div hidden data-fields-tab-tr='%s'></div>", $tab_tr_display);
+        $out .= Html::script('/plugins/fields/js/container_subtype.js', [], false);
 
         if ($display === false) {
             return $out;
@@ -1568,26 +1596,38 @@ HTML;
         /** @var DBmysql $DB */
         global $DB;
 
-        $condition = [
-            'is_active' => 1,
-        ];
-        if ($type !== 'all') {
-            $condition[] = ['type' => $type];
-        }
-
         if (!$DB->tableExists(self::getTable())) {
             return [];
         }
 
         $itemtypes = [];
-        $container = new self();
-        $found     = $container->find($condition, 'label');
+        $found     = array_filter(
+            self::getContainers(),
+            fn(array $container): bool => $container['is_active'] == 1 && ($type === 'all' || $container['type'] === $type),
+        );
+
+        if (
+            $found === []
+            || Session::isCron()
+            || !isset($_SESSION['glpiactiveprofile']['id'])
+            || $_SESSION['glpiactiveprofile']['id'] == null
+        ) {
+            return $itemtypes;
+        }
+
+        // First pass: entity restriction. Visibility is computed once per entity instead of
+        // once per container, as getSonsOf() of a high level entity can be thousands of rows.
+        $visible           = [];
+        $active_entities   = array_flip($_SESSION['glpiactiveentities']);
+        $visible_by_entity = [];
         foreach ($found as $item) {
-            //entities restriction
-            if (!in_array($item['entities_id'], $_SESSION['glpiactiveentities'])) {
+            if (!isset($active_entities[(int) $item['entities_id']])) {
                 if ($item['is_recursive'] == 1) {
-                    $entities = getSonsOf('glpi_entities', $item['entities_id']);
-                    if (array_intersect($entities, $_SESSION['glpiactiveentities']) === []) {
+                    $visible_by_entity[$item['entities_id']] ??= array_intersect_key(
+                        array_flip(getSonsOf('glpi_entities', $item['entities_id'])),
+                        $active_entities,
+                    ) !== [];
+                    if (!$visible_by_entity[$item['entities_id']]) {
                         continue;
                     }
                 } else {
@@ -1595,17 +1635,18 @@ HTML;
                 }
             }
 
-            if (Session::isCron() || !isset($_SESSION['glpiactiveprofile']['id'])) {
-                continue;
-            }
+            $visible[$item['id']] = $item;
+        }
 
+        // Rights of the active profile on all visible containers, in a single query.
+        $rights = PluginFieldsProfile::getRightsOnContainers(
+            (int) $_SESSION['glpiactiveprofile']['id'],
+            array_keys($visible),
+        );
+
+        foreach ($visible as $item) {
             //profiles restriction
-            if (isset($_SESSION['glpiactiveprofile']['id']) && $_SESSION['glpiactiveprofile']['id'] != null && $item['id'] > 0) {
-                $right = PluginFieldsProfile::getRightOnContainer($_SESSION['glpiactiveprofile']['id'], $item['id']);
-                if ($right < READ) {
-                    continue;
-                }
-            } else {
+            if (($rights[$item['id']] ?? 0) < READ) {
                 continue;
             }
 
@@ -1628,34 +1669,29 @@ HTML;
 
     public static function getUsedItemtypes($type = 'all', $must_be_active = false)
     {
-        /** @var DBmysql $DB */
-        global $DB;
         $itemtypes = [];
-        $where     = [];
+        $containers = array_filter(
+            self::getContainers(),
+            fn(array $container): bool => ($type === 'all' || $container['type'] === $type)
+                && (!$must_be_active || $container['is_active'] == 1),
+        );
 
-        if ($type !== 'all') {
-            $where['type'] = $type;
-        }
-
-        if ($must_be_active) {
-            $where['is_active'] = 1;
-        }
-
-        $iterator = $DB->request([
-            'SELECT'   => 'itemtypes',
-            'DISTINCT' => true,
-            'FROM'     => self::getTable(),
-            'WHERE'    => $where,
-        ]);
-
-        foreach ($iterator as $data) {
-            $jsonitemtype = PluginFieldsToolbox::decodeJSONItemtypes($data['itemtypes']);
+        foreach (array_unique(array_column($containers, 'itemtypes')) as $json_itemtypes) {
+            $jsonitemtype = PluginFieldsToolbox::decodeJSONItemtypes($json_itemtypes);
             if (is_array($jsonitemtype)) {
                 $itemtypes = array_merge($itemtypes, $jsonitemtype);
             }
         }
 
         return $itemtypes;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private static function getContainers(): array
+    {
+        return self::$containers ??= (new self())->find([], 'label');
     }
 
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
@@ -1770,7 +1806,7 @@ HTML;
 
         $obj = new $classname();
 
-        $exist = $obj->getFromDBByCrit(['items_id' => $items_id]);
+        $exist = $obj->getFromDBByCrit(['itemtype' => $itemtype, 'items_id' => $items_id]);
 
         // Convert "multiple" values into a JSON string
         $multiple_fields_iterator = $DB->request([
@@ -1815,7 +1851,7 @@ HTML;
         $obj = $dbu->getItemForItemtype($classname);
 
         if ($obj !== false) {
-            if ($obj->getFromDBByCrit(['items_id' => $items_id]) === false) {
+            if ($obj->getFromDBByCrit(['itemtype' => $itemtype, 'items_id' => $items_id]) === false) {
                 // add fields data
                 $obj->add($data);
             } else {
@@ -2091,6 +2127,11 @@ HTML;
                 $itemtype_key = sprintf('itemtype_%s', $name);
                 $items_id_key = sprintf('items_id_%s', $name);
 
+                // not submitted during a massive action (ex: clone) as for the other field types
+                if ($massiveaction && !isset($data[$items_id_key])) {
+                    continue;
+                }
+
                 $is_unchanged_reference = isset($stored_values[$itemtype_key], $stored_values[$items_id_key], $data[$itemtype_key], $data[$items_id_key])
                     && $stored_values[$itemtype_key] === $data[$itemtype_key]
                     && (int) $stored_values[$items_id_key] === (int) $data[$items_id_key];
@@ -2265,7 +2306,7 @@ HTML;
         }
 
         $values_obj = (new DbUtils())->getItemForItemtype(self::getClassname($itemtype, $container->fields['name']));
-        if ($values_obj === false || !$values_obj->getFromDBByCrit(['items_id' => $items_id])) {
+        if ($values_obj === false || !$values_obj->getFromDBByCrit(['itemtype' => $itemtype, 'items_id' => $items_id])) {
             return [];
         }
 
@@ -2422,6 +2463,8 @@ HTML;
      */
     public static function postItemAdd(CommonDBTM $item)
     {
+        self::$pending_values?->offsetUnset($item);
+
         if (array_key_exists('_plugin_fields_data', $item->input)) {
             $container = new self();
             foreach (self::getSubmittedContainersData($item) as $data) {
@@ -2589,6 +2632,16 @@ HTML;
             }
         }
 
+        if ($item->isNewItem()) {
+            $values_by_container = [];
+            foreach ($submitted_data as $data) {
+                $values_by_container[(int) $data['plugin_fields_containers_id']] = $data;
+            }
+
+            self::$pending_values ??= new WeakMap();
+            self::$pending_values[$item] = $values_by_container;
+        }
+
         if ($submitted_data !== []) {
             $item->input['_plugin_fields_data'] = $submitted_data;
 
@@ -2596,6 +2649,45 @@ HTML;
         }
 
         return false;
+    }
+
+    /**
+     * Values by container of an item being added
+     * or null if the item is not being added
+     *
+     * @return array<int, array<string, mixed>>|null
+     */
+    private static function getPendingEntry(CommonDBTM $item): ?array
+    {
+        if (!self::$pending_values instanceof WeakMap || $item->isNewItem()) {
+            return null;
+        }
+
+        foreach (self::$pending_values as $added_item => $values) {
+            if ($added_item::class === $item::class && (int) $added_item->getID() === (int) $item->getID()) {
+                return $values;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether the item is being added
+     */
+    private static function isBeingAdded(CommonDBTM $item): bool
+    {
+        return self::getPendingEntry($item) !== null;
+    }
+
+    /**
+     * Container values of an item being added, not stored yet
+     *
+     * @return array<string, mixed>
+     */
+    private static function getPendingValues(CommonDBTM $item, int $c_id): array
+    {
+        return self::getPendingEntry($item)[$c_id] ?? [];
     }
 
     /**
@@ -2625,7 +2717,12 @@ HTML;
 
         //nothing submitted for this container in this request (e.g. untouched Tab)
         //tab containers can't be filled before the item exists, so skip on creation
-        if ($item->isNewItem() && $loc_c->fields['type'] !== 'dom') {
+        //(including the updates triggered while the item is being added)
+        if (($item->isNewItem() || self::isBeingAdded($item)) && $loc_c->fields['type'] !== 'dom') {
+            return [];
+        }
+
+        if (!empty($item->input['_from_assignment'])) {
             return [];
         }
 
@@ -2650,12 +2747,15 @@ HTML;
         }
 
         if (!$item->isNewItem()) {
-            // merge already persisted values to avoid false positives
+            // merge already persisted values to avoid false positives,
+            // or the values still to be stored when the item is being added
             $classname = self::getClassname($item::class, $loc_c->fields['name']);
             $dbu       = new DbUtils();
             $obj       = $dbu->getItemForItemtype($classname);
-            if ($obj !== false && $obj->getFromDBByCrit(['items_id' => $item->getID()])) {
+            if ($obj !== false && $obj->getFromDBByCrit(['itemtype' => $item::class, 'items_id' => $item->getID()])) {
                 $data += $obj->fields;
+            } else {
+                $data += self::getPendingValues($item, $c_id);
             }
         }
 
@@ -2698,6 +2798,7 @@ HTML;
             [
                 'plugin_fields_containers_id' => $c_id,
                 'type'                        => ['!=', 'header'],
+                'is_active'                   => 1,
             ],
             'ranking',
         );
@@ -2830,7 +2931,9 @@ HTML;
                 }
             } elseif ($item->isNewItem()) {
                 $default = PluginFieldsField::getDefaultValue($field);
-                if ($default !== null) {
+                // an empty dropdown default (0) is not a value, submitting it would fail a mandatory check (ex: clone)
+                $is_dropdown = $field['type'] === 'dropdown' || str_starts_with((string) $field['type'], 'dropdown-');
+                if ($default !== null && (!$is_dropdown || (int) $default !== 0)) {
                     $default_key = $field['type'] === 'dropdown'
                         ? 'plugin_fields_' . $field['name'] . 'dropdowns_id'
                         : $field['name'];
