@@ -15,7 +15,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: GLPI Plugin - Fields\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 09:25+0000\n"
+"POT-Creation-Date: 2026-12-09 09:01+0000\n"
 "PO-Revision-Date: 2015-09-18 09:34+0000\n"
 "Last-Translator: Diego Nobre <diego@koruma.com.br>, 2023,2025-2026\n"
 "Language-Team: Portuguese (Brazil) (http://app.transifex.com/teclib/glpi-plugin-plugin-fields/language/pt_BR/)\n"
@@ -419,7 +419,7 @@ msgstr "Você não tem o direito de modificar os campos deste item."
 
 #: inc/dropdown.class.php:79
 msgid "Updating generated dropdown files"
-msgstr "Atualizando arquivos que foram baixados"
+msgstr "Atualizando arquivos de menus suspensos gerados"
 
 #: inc/labeltranslation.class.php:250
 msgid "Language"
