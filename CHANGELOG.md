@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - Fix item clone failing when a mandatory GLPI item field is in an "Insert in form" block
 - Fix slow forms, lists and saves on large databases: label translations, field definitions and block lists were queried again for every label, list cell and request
 - Fix item clone failing when a mandatory dropdown field has an empty default value
+- Fix `Some mandatory fields are empty` error on a filled dropdown field when its block table contains a leftover column with the same name
 
 ## [1.25.1] - 2026-10-28
 
