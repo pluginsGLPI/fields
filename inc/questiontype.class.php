@@ -203,10 +203,10 @@ final class PluginFieldsQuestionType extends AbstractQuestionType implements For
             case 'date':
                 return (string) $answer;
             case 'dropdown':
-                $answer = self::extractDropdownAnswerIds($answer);
+                $ids = self::extractDropdownAnswerIds($answer);
 
                 $itemtype = PluginFieldsDropdown::getClassname($current_field->fields['name']);
-                return implode(', ', array_map(fn($opt_id) => $itemtype::getById($opt_id)?->fields['name'] ?? '', $answer));
+                return implode(', ', array_map(fn(int $opt_id) => $itemtype::getById($opt_id)?->fields['name'] ?? '', $ids));
             case 'yesno':
                 return $answer ? __('Yes') : __('No');
             case 'datetime':
@@ -250,7 +250,9 @@ final class PluginFieldsQuestionType extends AbstractQuestionType implements For
     /**
      * Extract the selected item id(s) from a dropdown-type question's raw answer.
      *
-     * @return array<int, mixed>
+     * Empty values (e.g. an empty multiple dropdown submitted as an empty string) are filtered out.
+     *
+     * @return array<int, int>
      */
     public static function extractDropdownAnswerIds(mixed $answer): array
     {
@@ -258,7 +260,10 @@ final class PluginFieldsQuestionType extends AbstractQuestionType implements For
             $answer = $answer['items_ids'] ?? $answer['items_id'] ?? [];
         }
 
-        return is_array($answer) ? $answer : [$answer];
+        return array_values(array_filter(
+            array_map(intval(...), is_array($answer) ? $answer : [$answer]),
+            fn(int $id) => $id > 0,
+        ));
     }
 
     #[Override]
@@ -439,13 +444,14 @@ final class PluginFieldsQuestionType extends AbstractQuestionType implements For
     public static function hasAvailableFields(): bool
     {
         $blocks = (new self())->getAvailableBlocks();
-        foreach (array_keys($blocks) as $block_id) {
-            $fields = (new self())->getFieldsFromBlock($block_id);
-            if ($fields !== []) {
-                return true;
-            }
+        if ($blocks === []) {
+            return false;
         }
 
-        return false;
+        return countElementsInTable(PluginFieldsField::getTable(), [
+            'is_active'                   => 1,
+            'plugin_fields_containers_id' => array_keys($blocks),
+            'NOT'                         => ['type' => 'header'],
+        ]) > 0;
     }
 }

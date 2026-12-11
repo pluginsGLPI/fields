@@ -5,10 +5,15 @@ on:
     - cron: "0 0 * * 1-5"
   workflow_dispatch:
 
+permissions:
+  contents: "read"
+
 jobs:
   sync-with-transifex:
     name: "Sync with transifex"
     uses: "glpi-project/plugin-translation-workflows/.github/workflows/transifex-sync.yml@v1"
+    with:
+      bot-client-id: "${{ vars.GLPI_PROJECT_BOT_CLIENT_ID }}"
     secrets:
-      github-token: "${{ secrets.LOCALES_SYNC_TOKEN }}"
+      bot-private-key: "${{ secrets.GLPI_PROJECT_BOT_PRIVATE_KEY }}"
       transifex-token: "${{ secrets.TRANSIFEX_TOKEN }}"

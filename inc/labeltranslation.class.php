@@ -38,6 +38,9 @@ class PluginFieldsLabelTranslation extends CommonDBChild
 
     public static string $items_id = 'items_id';
 
+    /** @var array<string, array<string, array<int, string>>> */
+    private static array $labels_by_language = [];
+
     /**
      * Install or update plugin base data.
      *
@@ -125,6 +128,24 @@ class PluginFieldsLabelTranslation extends CommonDBChild
         return $input;
     }
 
+    public function post_addItem()
+    {
+        parent::post_addItem();
+        self::$labels_by_language = [];
+    }
+
+    public function post_updateItem($history = true)
+    {
+        parent::post_updateItem($history);
+        self::$labels_by_language = [];
+    }
+
+    public function post_purgeItem()
+    {
+        parent::post_purgeItem();
+        self::$labels_by_language = [];
+    }
+
 
     public static function createForItem(CommonDBTM $item)
     {
@@ -196,17 +217,8 @@ class PluginFieldsLabelTranslation extends CommonDBChild
                 'items_id' => $item->fields['id'],
                 'id'       => -1,
             ];
-            echo Html::scriptBlock('
-                addTranslation' . $item->getID() . $rand . ' = function() {
-                    $("#viewtranslation' . $item->getID() . $rand . '").load(
-                        "' . $CFG_GLPI['root_doc'] . '/plugins/fields/ajax/viewtranslations.php",
-                        ' . json_encode($ajax_params) . '
-                    );
-                };
-            ');
-
             echo "<div class='center'>"
-                . "<a class='vsubmit' href='javascript:addTranslation" . $item->getID() . ($rand . "();'>")
+                . "<a class='vsubmit' href='#' data-fields-load-target='#viewtranslation" . $item->getID() . $rand . "' data-fields-load-url='" . htmlescape($CFG_GLPI['root_doc'] . '/plugins/fields/ajax/viewtranslations.php') . "' data-fields-load-params='" . htmlescape(json_encode($ajax_params)) . "'>"
                 . __('Add a new translation') . '</a></div><br>';
         }
 
@@ -238,8 +250,13 @@ class PluginFieldsLabelTranslation extends CommonDBChild
             echo '<th>' . __('Language', 'fields') . '</th>';
             echo '<th>' . __('Label', 'fields') . '</th>';
             foreach ($found as $data) {
-                echo "<tr class='tab_bg_1' " . ($canedit ? "style='cursor:pointer'
-                      onClick=\"viewEditTranslation" . $data['id'] . ($rand . '();"') : '') . '>';
+                $row_params = htmlescape(json_encode([
+                    'type'     => self::class,
+                    'itemtype' => $item::class,
+                    'items_id' => $item->getID(),
+                    'id'       => $data['id'],
+                ]));
+                echo "<tr class='tab_bg_1' " . ($canedit ? "style='cursor:pointer' data-fields-load-target='#viewtranslation" . $item->getID() . $rand . "' data-fields-load-url='" . htmlescape($CFG_GLPI['root_doc'] . '/plugins/fields/ajax/viewtranslations.php') . "' data-fields-load-params='" . $row_params . "'" : '') . '>';
                 if ($canedit) {
                     echo "<td class='center'>";
                     Html::showMassiveActionCheckBox(self::class, $data['id']);
@@ -247,23 +264,6 @@ class PluginFieldsLabelTranslation extends CommonDBChild
                 }
 
                 echo '<td>';
-                if ($canedit) {
-                    $ajax_params = [
-                        'type'     => self::class,
-                        'itemtype' => $item::class,
-                        'items_id' => $item->getID(),
-                        'id'       => $data['id'],
-                    ];
-                    echo Html::scriptBlock('
-                        viewEditTranslation' . $data['id'] . $rand . ' = function() {
-                            $("#viewtranslation' . $item->getID() . $rand . '").load(
-                                "' . $CFG_GLPI['root_doc'] . '/plugins/fields/ajax/viewtranslations.php",
-                                ' . json_encode($ajax_params) . '
-                            );
-                        };
-                    ');
-                }
-
                 echo Dropdown::getLanguageName($data['language']);
                 echo '</td><td>';
                 echo htmlspecialchars((string) $data['label'], ENT_QUOTES);
@@ -374,16 +374,30 @@ class PluginFieldsLabelTranslation extends CommonDBChild
      */
     public static function getLabelFor(array $item)
     {
-        $obj   = new self();
-        $found = $obj->find(['itemtype' => $item['itemtype'],
-            'items_id'                  => $item['id'],
-            'language'                  => $_SESSION['glpilanguage'],
-        ]);
+        $language = $_SESSION['glpilanguage'];
+        self::$labels_by_language[$language] ??= self::loadLabels($language);
 
-        if (count($found) > 0) {
-            return array_values($found)[0]['label'];
+        return self::$labels_by_language[$language][$item['itemtype']][(int) $item['id']] ?? $item['label'] ?? '';
+    }
+
+    /**
+     * @return array<string, array<int, string>>
+     */
+    private static function loadLabels(string $language): array
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        $labels = [];
+        $iterator = $DB->request([
+            'SELECT' => ['itemtype', 'items_id', 'label'],
+            'FROM'   => self::getTable(),
+            'WHERE'  => ['language' => $language],
+        ]);
+        foreach ($iterator as $row) {
+            $labels[$row['itemtype']][(int) $row['items_id']] = (string) $row['label'];
         }
 
-        return $item['label'] ?? '';
+        return $labels;
     }
 }
