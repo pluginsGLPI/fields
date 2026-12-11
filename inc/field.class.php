@@ -1042,6 +1042,13 @@ class PluginFieldsField extends CommonDBChild
             $subtype = '';
         }
 
+        if ($type === 'dom') {
+            // Show reverse links ("referenced by") regardless of whether this
+            // itemtype has any Fields container of its own.
+            self::showBacklinksForItem($item);
+            self::showForwardLinksForItem($item);
+        }
+
         //find container (if not exist, do nothing)
         if (isset($_REQUEST['c_id'])) {
             $c_id = $_REQUEST['c_id'];
@@ -1146,8 +1153,10 @@ class PluginFieldsField extends CommonDBChild
                     {}
                 );
 
-                // Check current visibility state before refresh
-                const wasVisible = $('#{$html_id}').children().length > 0;
+                // Check current content before refresh, so we only touch the DOM
+                // when something actually changed (avoids disrupting other fields'
+                // widget state - e.g. an open select2 - on every unrelated change).
+                const previousHtml = $('#{$html_id}').html();
 
                 $.ajax(
                     {
@@ -1163,12 +1172,12 @@ class PluginFieldsField extends CommonDBChild
                             input:    data
                         },
                         success: function(data) {
-                            // Check if visibility will change
-                            const willBeVisible = data.trim() !== '';
-
-                            // Only refresh if visibility state changes
-                            // This prevents unnecessary DOM replacement that breaks validation event listeners
-                            if (wasVisible !== willBeVisible) {
+                            // Only refresh if the rendered content actually changed.
+                            // Comparing full content (not just empty-vs-non-empty) catches
+                            // a single field being hidden/shown while the rest of the
+                            // block stays visible, not just the whole block appearing
+                            // or disappearing.
+                            if (previousHtml.trim() !== data.trim()) {
                                 // Close open select2 dropdown that will be replaced
                                 $('#{$html_id}').find('.select2-hidden-accessible').select2('close');
 
@@ -1196,9 +1205,14 @@ class PluginFieldsField extends CommonDBChild
                                 // to prevent issues diues to duplicated calls (when object is new)
                                 return;
                             }
-                            if ($(evt.target).closest('#{$html_id}').length > 0) {
-                                return; // Do nothing if element is inside fields container
-                            }
+                            // Note: changes originating from inside the fields container
+                            // itself are intentionally NOT excluded here anymore - a
+                            // Fields-plugin field can legitimately be the trigger of a
+                            // display condition targeting another field/block within the
+                            // very same container. This is safe because refreshContainer()
+                            // only swaps the DOM when the rendered content actually changed
+                            // (see the content comparison above), so unrelated in-container
+                            // edits still cause an AJAX round-trip but no visible disruption.
                             refreshContainer();
                         }
                     );
@@ -1315,6 +1329,21 @@ JAVASCRIPT,
         $first_field   = reset($fields);
         $container_obj = new PluginFieldsContainer();
         if (!$container_obj->getFromDB($first_field['plugin_fields_containers_id'])) {
+            return false;
+        }
+
+        //remove fields that must be hidden for this item, based on the
+        //"conditions to hide field" configured on the container
+        $displayCondition = new PluginFieldsFieldDisplayCondition();
+        $fields = array_filter($fields, static function ($field) use ($displayCondition, $item) {
+            return $displayCondition->computeDisplayField(
+                $item,
+                $field['plugin_fields_containers_id'],
+                $field['id'],
+            );
+        });
+
+        if (empty($fields)) {
             return false;
         }
 
@@ -1603,6 +1632,477 @@ JAVASCRIPT,
         }
 
         return $flat_list ? array_merge([], ...array_values($all_types)) : $all_types;
+    }
+
+    /**
+     * List active Fields-plugin fields available as a condition trigger for the
+     * given itemtype (ie. fields belonging to an active container attached to
+     * that itemtype).
+     *
+     * @param string $itemtype Trigger itemtype (eg. Ticket::class)
+     *
+     * @return array ['field_<id>' => 'Container label — Field label']
+     */
+    public static function getFieldsForItemtype(string $itemtype): array
+    {
+        $choices = [];
+
+        $container_obj = new PluginFieldsContainer();
+        $containers     = $container_obj->find(['is_active' => 1]);
+
+        foreach ($containers as $container) {
+            $container_itemtypes = PluginFieldsToolbox::decodeJSONItemtypes((string) $container['itemtypes']);
+            if (!is_array($container_itemtypes) || !in_array($itemtype, $container_itemtypes, true)) {
+                continue;
+            }
+
+            $field_obj = new self();
+            $fields    = $field_obj->find([
+                'plugin_fields_containers_id' => $container['id'],
+                'is_active'                   => 1,
+            ], 'ranking');
+
+            foreach ($fields as $field) {
+                $field['itemtype']              = self::getType();
+                $label                           = PluginFieldsLabelTranslation::getLabelFor($field);
+                $choices['field_' . $field['id']] = $container['label'] . ' — ' . $label;
+            }
+        }
+
+        return $choices;
+    }
+
+    /**
+     * Resolve the DB column(s) that hold a given field's value in its container's
+     * data table.
+     *
+     * @param array $field Row from the fields table
+     *
+     * @return array ['value' => column] for simple types, or
+     *               ['itemtype' => col, 'items_id' => col] for 'glpi_item'
+     */
+    public static function getValueColumnsForField(array $field): array
+    {
+        if ($field['type'] === 'glpi_item') {
+            return [
+                'itemtype' => 'itemtype_' . $field['name'],
+                'items_id' => 'items_id_' . $field['name'],
+            ];
+        }
+
+        if ($field['type'] === 'dropdown') {
+            return ['value' => 'plugin_fields_' . $field['name'] . 'dropdowns_id'];
+        }
+
+        // 'dropdown-XXXXX' and plain types (text, textarea, richtext, number, url,
+        // date, datetime, yesno) all use a single column, already named
+        // $field['name'] (fk-prefixed at creation time for 'dropdown-XXXXX').
+        return ['value' => $field['name']];
+    }
+
+    /**
+     * Resolve the current value of a Fields-plugin field for a given item, to be
+     * used as a condition trigger value. Prefers the live/unsaved value already
+     * present on $item->input (matches how native field triggers already behave
+     * during the dynamic AJAX refresh), falling back to a DB lookup otherwise.
+     *
+     * @param int        $field_id Id of the PluginFieldsField acting as trigger
+     * @param CommonDBTM $item     Item currently displayed
+     *
+     * @return mixed|null
+     */
+    public static function getPluginFieldValueForItem(int $field_id, CommonDBTM $item): mixed
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        $field_obj = new self();
+        if (!$field_obj->getFromDB($field_id) || !$field_obj->fields['is_active']) {
+            return null;
+        }
+
+        $container = new PluginFieldsContainer();
+        if (!$container->getFromDB($field_obj->fields['plugin_fields_containers_id']) || !$container->fields['is_active']) {
+            return null;
+        }
+
+        $source_itemtypes = PluginFieldsToolbox::decodeJSONItemtypes((string) $container->fields['itemtypes']);
+        if (!is_array($source_itemtypes) || !in_array($item::class, $source_itemtypes, true)) {
+            return null;
+        }
+
+        $columns      = self::getValueColumnsForField($field_obj->fields);
+        $value_column = $columns['items_id'] ?? $columns['value'];
+
+        if (isset($item->input[$value_column])) {
+            return $item->input[$value_column];
+        }
+
+        if ($item->isNewItem()) {
+            return null;
+        }
+
+        $classname = PluginFieldsContainer::getClassname($item::class, $container->fields['name']);
+        $table     = getTableForItemType($classname);
+
+        if (!$DB->tableExists($table) || !$DB->fieldExists($table, $value_column)) {
+            return null;
+        }
+
+        $iterator = $DB->request([
+            'SELECT' => [$value_column],
+            'FROM'   => $table,
+            'WHERE'  => ['items_id' => $item->getID()],
+        ]);
+
+        $row = $iterator->current();
+
+        return $row ? $row[$value_column] : null;
+    }
+
+    /**
+     * Find every item that references the given item through a link-type field:
+     * either 'glpi_item' (polymorphic: any itemtype, stored as an itemtype/items_id
+     * pair) or 'dropdown-XXXXX' (monomorphic: fixed target itemtype XXXXX, stored
+     * as a single foreign key column).
+     *
+     * @param CommonDBTM $item Target item (eg. the Computer being displayed)
+     *
+     * @return array List of ['item' => CommonDBTM, 'field_label', 'container_label']
+     */
+    public static function getBacklinksForItem(CommonDBTM $item): array
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        if ($item->isNewItem()) {
+            return [];
+        }
+
+        $target_itemtype = $item::class;
+        $target_id        = $item->getID();
+
+        $field_obj    = new self();
+        $link_fields  = $field_obj->find([
+            'is_active' => 1,
+            'OR'        => [
+                ['type' => 'glpi_item'],
+                ['type' => 'dropdown-' . $target_itemtype],
+            ],
+        ]);
+        $backlinks    = [];
+
+        foreach ($link_fields as $field) {
+            $is_glpi_item = $field['type'] === 'glpi_item';
+
+            if ($is_glpi_item) {
+                $allowed_values = empty($field['allowed_values'])
+                    ? []
+                    : PluginFieldsToolbox::decodeJSONItemtypes((string) $field['allowed_values']);
+                if (!empty($allowed_values) && !in_array($target_itemtype, $allowed_values, true)) {
+                    // this glpi_item field is restricted to itemtypes that do not include ours
+                    continue;
+                }
+            }
+            // else: type is literally 'dropdown-<target_itemtype>' (matched by the query
+            // above), so the field always points at this exact itemtype — no further check.
+
+            $container = new PluginFieldsContainer();
+            if (!$container->getFromDB($field['plugin_fields_containers_id']) || !$container->fields['is_active']) {
+                continue;
+            }
+
+            $source_itemtypes = PluginFieldsToolbox::decodeJSONItemtypes((string) $container->fields['itemtypes']);
+            if (!is_array($source_itemtypes)) {
+                continue;
+            }
+
+            foreach ($source_itemtypes as $source_itemtype) {
+                if (!class_exists($source_itemtype) || !is_a($source_itemtype, CommonDBTM::class, true)) {
+                    continue;
+                }
+
+                $classname = PluginFieldsContainer::getClassname($source_itemtype, $container->fields['name']);
+                $table     = getTableForItemType($classname);
+
+                if (!$DB->tableExists($table)) {
+                    continue;
+                }
+
+                if ($is_glpi_item) {
+                    $itemtype_column = 'itemtype_' . $field['name'];
+                    $items_id_column = 'items_id_' . $field['name'];
+                    if (!$DB->fieldExists($table, $itemtype_column) || !$DB->fieldExists($table, $items_id_column)) {
+                        continue;
+                    }
+
+                    $where  = [
+                        $itemtype_column => $target_itemtype,
+                        $items_id_column => $target_id,
+                    ];
+                    $select = ['items_id'];
+                } else {
+                    // 'dropdown-XXXXX' fields store the value in a single column,
+                    // already named (fk field for XXXXX) . '_' . (base field name)
+                    // at field creation time - $field['name'] already holds that full name.
+                    $value_column = $field['name'];
+                    if (!$DB->fieldExists($table, $value_column)) {
+                        continue;
+                    }
+
+                    $select = ['items_id', $value_column];
+
+                    if (!$field['multiple']) {
+                        $where = [$value_column => $target_id];
+                    } else {
+                        // A 'multiple' dropdown-XXXXX field stores its value as a
+                        // JSON-encoded array of ids in that same single column
+                        // (eg. "[31,12,20]"), so a plain SQL equality can never
+                        // match - fetch every row instead and filter in PHP.
+                        $where = [];
+                    }
+                }
+
+                $iterator = $DB->request([
+                    'SELECT' => $select,
+                    'FROM'   => $table,
+                    'WHERE'  => $where,
+                ]);
+
+                foreach ($iterator as $row) {
+                    if (!$is_glpi_item && $field['multiple']) {
+                        $selected_ids = json_decode((string) $row[$value_column], true);
+                        if (!is_array($selected_ids) || !in_array($target_id, $selected_ids, false)) {
+                            continue;
+                        }
+                    }
+
+                    $source_item = new $source_itemtype();
+                    if (!$source_item->getFromDB($row['items_id'])) {
+                        // stale reference (source item deleted without cleanup)
+                        continue;
+                    }
+
+                    $backlinks[] = [
+                        'item'            => $source_item,
+                        'field_label'     => PluginFieldsLabelTranslation::getLabelFor($field + ['itemtype' => self::class]),
+                        'container_label' => $container->fields['label'],
+                    ];
+                }
+            }
+        }
+
+        return $backlinks;
+    }
+
+    /**
+     * Find every item that the given item points to through its own link-type
+     * fields ('glpi_item' or 'dropdown-XXXXX', single or 'multiple'). This is
+     * the forward/outgoing counterpart of getBacklinksForItem().
+     *
+     * @param CommonDBTM $item Source item (eg. the Ticket/asset being displayed)
+     *
+     * @return array List of ['item' => CommonDBTM, 'field_label', 'container_label']
+     */
+    public static function getForwardLinksForItem(CommonDBTM $item): array
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        if ($item->isNewItem()) {
+            return [];
+        }
+
+        $item_itemtype = $item::class;
+        $links         = [];
+
+        $container_obj = new PluginFieldsContainer();
+        $containers     = $container_obj->find(['is_active' => 1]);
+
+        foreach ($containers as $container) {
+            $container_itemtypes = PluginFieldsToolbox::decodeJSONItemtypes((string) $container['itemtypes']);
+            if (!is_array($container_itemtypes) || !in_array($item_itemtype, $container_itemtypes, true)) {
+                continue;
+            }
+
+            $classname = PluginFieldsContainer::getClassname($item_itemtype, $container['name']);
+            $table     = getTableForItemType($classname);
+            if (!$DB->tableExists($table)) {
+                continue;
+            }
+
+            $field_obj = new self();
+            $link_fields = $field_obj->find([
+                'plugin_fields_containers_id' => $container['id'],
+                'is_active'                   => 1,
+                'OR'                          => [
+                    ['type' => 'glpi_item'],
+                    ['type' => ['LIKE', 'dropdown-%']],
+                ],
+            ], 'ranking');
+
+            if (empty($link_fields)) {
+                continue;
+            }
+
+            $select     = ['id'];
+            $field_meta = [];
+
+            foreach ($link_fields as $field) {
+                $dropdown_matches = [];
+
+                if ($field['type'] === 'glpi_item') {
+                    $itemtype_column = 'itemtype_' . $field['name'];
+                    $items_id_column = 'items_id_' . $field['name'];
+                    if ($DB->fieldExists($table, $itemtype_column) && $DB->fieldExists($table, $items_id_column)) {
+                        $select[]     = $itemtype_column;
+                        $select[]     = $items_id_column;
+                        $field_meta[] = [
+                            'field'           => $field,
+                            'is_glpi_item'    => true,
+                            'itemtype_column' => $itemtype_column,
+                            'items_id_column' => $items_id_column,
+                        ];
+                    }
+                } elseif (
+                    preg_match('/^dropdown-(?<class>.+)$/i', (string) $field['type'], $dropdown_matches)
+                    && class_exists($dropdown_matches['class'])
+                ) {
+                    $value_column = $field['name'];
+                    if ($DB->fieldExists($table, $value_column)) {
+                        $select[]     = $value_column;
+                        $field_meta[] = [
+                            'field'         => $field,
+                            'is_glpi_item'  => false,
+                            'value_column'  => $value_column,
+                            'target_class'  => $dropdown_matches['class'],
+                        ];
+                    }
+                }
+            }
+
+            if (empty($field_meta)) {
+                continue;
+            }
+
+            $iterator = $DB->request([
+                'SELECT' => array_values(array_unique($select)),
+                'FROM'   => $table,
+                'WHERE'  => ['items_id' => $item->getID()],
+            ]);
+
+            $row = $iterator->current();
+            if (!$row) {
+                continue;
+            }
+
+            foreach ($field_meta as $meta) {
+                $field       = $meta['field'];
+                $field_label = PluginFieldsLabelTranslation::getLabelFor($field + ['itemtype' => self::class]);
+
+                if ($meta['is_glpi_item']) {
+                    $target_itemtype = $row[$meta['itemtype_column']];
+                    $target_id       = $row[$meta['items_id_column']];
+                    if (empty($target_itemtype) || empty($target_id) || !class_exists($target_itemtype)) {
+                        continue;
+                    }
+
+                    $target_item = new $target_itemtype();
+                    if (!$target_item->getFromDB($target_id)) {
+                        continue;
+                    }
+
+                    $links[] = [
+                        'item'            => $target_item,
+                        'field_label'     => $field_label,
+                        'container_label' => $container['label'],
+                    ];
+
+                    continue;
+                }
+
+                $target_ids = [];
+                if ($field['multiple']) {
+                    $decoded    = json_decode((string) $row[$meta['value_column']], true);
+                    $target_ids = is_array($decoded) ? $decoded : [];
+                } elseif (!empty($row[$meta['value_column']])) {
+                    $target_ids = [$row[$meta['value_column']]];
+                }
+
+                foreach ($target_ids as $target_id) {
+                    $target_item = new $meta['target_class']();
+                    if (!$target_item->getFromDB($target_id)) {
+                        continue;
+                    }
+
+                    $links[] = [
+                        'item'            => $target_item,
+                        'field_label'     => $field_label,
+                        'container_label' => $container['label'],
+                    ];
+                }
+            }
+        }
+
+        return $links;
+    }
+
+    /**
+     * Echo a "Linked with" block listing every item that $item points to
+     * through its own link-type fields (the forward counterpart of
+     * showBacklinksForItem()). No-op when there is nothing to show.
+     *
+     * @param CommonDBTM $item Source item currently displayed
+     *
+     * @return void
+     */
+    public static function showForwardLinksForItem(CommonDBTM $item): void
+    {
+        $links = self::getForwardLinksForItem($item);
+        if (empty($links)) {
+            return;
+        }
+
+        echo "<div class='alert alert-info d-flex flex-column gap-1 mb-3'>";
+        echo "<strong>" . __('Linked with', 'fields') . "</strong>";
+        echo "<ul class='mb-0 ps-3'>";
+        foreach ($links as $link) {
+            echo '<li>' . $link['item']->getLink()
+                . " <span class='text-muted'>("
+                . htmlspecialchars((string) $link['field_label'])
+                . ')</span></li>';
+        }
+        echo '</ul>';
+        echo '</div>';
+    }
+
+    /**
+     * Echo a small "Referenced by" block listing every item that points to $item
+     * through a 'glpi_item' field, so the reverse link is visible from the target
+     * item's own page. No-op when there is nothing to show.
+     *
+     * @param CommonDBTM $item Target item currently displayed
+     *
+     * @return void
+     */
+    public static function showBacklinksForItem(CommonDBTM $item): void
+    {
+        $backlinks = self::getBacklinksForItem($item);
+        if (empty($backlinks)) {
+            return;
+        }
+
+        echo "<div class='alert alert-info d-flex flex-column gap-1 mb-3'>";
+        echo "<strong>" . __('Linked with', 'fields') . "</strong>";
+        echo "<ul class='mb-0 ps-3'>";
+        foreach ($backlinks as $backlink) {
+            // No field name here: on the target's own page the source field is
+            // not meaningful context (the forward list, on the source item,
+            // does show it).
+            echo '<li>' . $backlink['item']->getLink() . '</li>';
+        }
+        echo '</ul>';
+        echo '</div>';
     }
 
     // phpcs:ignore PSR1.Methods.CamelCapsMethodName

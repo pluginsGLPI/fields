@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+### Added
+
+- Add a "Conditions to hide field" tab on containers
+
 ## [1.24.8] - 2026-12-04
 
 ### Changed
