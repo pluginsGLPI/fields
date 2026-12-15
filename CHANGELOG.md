@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - Fix slow display and save of items with additional fields when the values tables are large
 - Fix search on number fields: `is` / `is not` ignoring values from 1000, `<` / `>` comparing values as text, and `is not` excluding items without value
 - Fix GenericObject migration error message to name the required 3.0.x version
+- Fix sort on number fields: values were sorted as text (`1000`, `12345`, `1500`, `999`)
 - Fix blocks and dropdown values left in a deleted entity: declare their entity relation so it is checked and replaced on entity deletion
 - Fix slow page loads when many entities are active: the containers available to the user were computed with one query per container on every request
 - Fix item clone failing when a mandatory GLPI item field is in an "Insert in form" block
