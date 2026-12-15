@@ -100,7 +100,8 @@ function plugin_init_fields()
     $pluginfields_autoloader = new PluginFieldsAutoloader([PLUGINFIELDS_CLASS_PATH]);
     $pluginfields_autoloader->register();
 
-    if (!Plugin::isPluginActive('fields')) {
+    // Activated plugins are listed at boot; isPluginActive() queries the DB until init is over.
+    if (!in_array('fields', Plugin::getPlugins(), true)) {
         return;
     }
 
@@ -182,6 +183,8 @@ function plugin_init_fields()
             // Add/delete profiles to automaticaly to container
             $PLUGIN_HOOKS['item_add']['fields']['Profile']       = ['PluginFieldsProfile', 'addNewProfile'];
             $PLUGIN_HOOKS['pre_item_purge']['fields']['Profile'] = ['PluginFieldsProfile', 'deleteProfile'];
+            // Event handlers for the subitem loaders and the display conditions and status overrides lists
+            $PLUGIN_HOOKS['add_javascript']['fields'][] = 'js/fields.js';
 
             //load drag and drop javascript library on Package Interface
 
@@ -198,7 +201,7 @@ function plugin_init_fields()
         }
 
         // Add Fields to Datainjection
-        if (Plugin::isPluginActive('datainjection')) {
+        if (in_array('datainjection', Plugin::getPlugins(), true)) {
             $PLUGIN_HOOKS['plugin_datainjection_populate']['fields'] = 'plugin_datainjection_populate_fields';
         }
 
@@ -234,12 +237,13 @@ function plugin_fields_script_endswith($scriptname)
 function plugin_version_fields()
 {
     return [
-        'name'         => __('Additional fields', 'fields'),
-        'version'      => PLUGIN_FIELDS_VERSION,
-        'author'       => "Teclib', Olivier Moron",
-        'homepage'     => 'https://github.com/pluginsGLPI/fields',
-        'license'      => 'GPLv2+',
-        'requirements' => [
+        'name'          => __('Additional fields', 'fields'),
+        'version'       => PLUGIN_FIELDS_VERSION,
+        'author'        => "Teclib', Olivier Moron",
+        'homepage'      => 'https://github.com/pluginsGLPI/fields',
+        'license'       => 'GPLv2+',
+        'csp_compliant' => true,
+        'requirements'  => [
             'glpi' => [
                 'min' => PLUGIN_FIELDS_MIN_GLPI,
                 'max' => PLUGIN_FIELDS_MAX_GLPI,

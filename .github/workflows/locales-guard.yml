@@ -1,0 +1,17 @@
+name: "Locales guard"
+
+on:
+  pull_request_target:
+    types:
+      - "opened"
+      - "reopened"
+      - "synchronize"
+
+jobs:
+  transifex-locales-guard:
+    name: "Locales guard"
+    if: github.repository == 'pluginsGLPI/fields'
+    permissions:
+      contents: "read"
+      pull-requests: "write"
+    uses: "glpi-project/plugin-translation-workflows/.github/workflows/transifex-locales-guard.yml@v1"
