@@ -11,15 +11,15 @@
       </short>
       <long>
          <cs>
-Zásuvný modul kolonky umožňuje přidávat vlastní kolonky do glpi typů: požadavky, počítače, uživatelé…  
+Zásuvný modul kolonky umožňuje přidávat vlastní kolonky do glpi typů: požadavky, počítače, uživatelé…
 
-Je možné přidat další údaje do: 
+Je možné přidat další údaje do:
 
 * Karty objektu
 * Hlavního formuláře objektu (nad tlačítko uložit)
 * Formuláře karty (varování – tato funkce je experimentální)
 
-MOžné typy kolonek jsou: 
+MOžné typy kolonek jsou:
 
 * Hlavička (blok titulku)
 * Text (jeden řádek)
@@ -31,19 +31,19 @@ MOžné typy kolonek jsou:
 * Datum/hodina
 * Seznam Glpi uživatelů
 
-Je k dispozici [skript pro migraci](https://github.com/pluginsGLPI/customfields/blob/master/scripts/migrate-to-fields.php) z modulu „customfields“.  
+Je k dispozici [skript pro migraci](https://github.com/pluginsGLPI/customfields/blob/master/scripts/migrate-to-fields.php) z modulu „customfields“.
 **VAROVÁNÍ: tento skript je experimentální a potřebuje být ještě více otestován. Vřele doporučujeme před jeho použitím zálohvat data**
          </cs>
          <en>
-The fields plugin allows you to add custom fields on glpi types : tickets, computers, users…  
+The fields plugin allows you to add custom fields on glpi types : tickets, computers, users…
 
-Addionnal data can be added : 
+Addionnal data can be added :
 
 * In object tab
 * In main form of object (above save button)
 * In form of a tab (Warning, this feature is experimental)
 
-Possible fields type are : 
+Possible fields type are :
 
 * Header (title bloc)
 * Text (single line)
@@ -55,19 +55,19 @@ Possible fields type are :
 * Date / Hour
 * Glpi User list
 
-There is a [migration script](https://github.com/pluginsGLPI/customfields/blob/master/scripts/migrate-to-fields.php) from "customfields" plugin.  
+There is a [migration script](https://github.com/pluginsGLPI/customfields/blob/master/scripts/migrate-to-fields.php) from "customfields" plugin.
 **WARNING : this one is experimental and deserved to be more tested. We strongly advise you to backup your data before using it**
          </en>
          <fr>
-Le plugin 'Champs supplémentaires' (Fields) permet d’ajouter des champs personnalisés sur les différents objets gérés par GLPI : tickets, ordinateurs, utilisateurs...  
+Le plugin 'Champs supplémentaires' (Fields) permet d’ajouter des champs personnalisés sur les différents objets gérés par GLPI : tickets, ordinateurs, utilisateurs...
 
-Les données supplémentaires peuvent être ajoutées : 
+Les données supplémentaires peuvent être ajoutées :
 
 * Dans un onglet de l'objet
 * Dans le formulaire principal de l'objet (au dessus du bouton sauvegarder)
 * Dans le formulaire d'un onglet existant (attention, cette fonctionnalité est expérimental)
 
-Les types de champs possibles sont : 
+Les types de champs possibles sont :
 
 * Entête (bloc de titre)
 * Texte (ligne simple)
@@ -79,7 +79,7 @@ Les types de champs possibles sont :
 * Date / Heure
 * liste d'utilisateurs de glpi
 
-Il existe un [script de migration](https://github.com/pluginsGLPI/customfields/blob/master/scripts/migrate-to-fields.php) depuis le plugin "customfields".  
+Il existe un [script de migration](https://github.com/pluginsGLPI/customfields/blob/master/scripts/migrate-to-fields.php) depuis le plugin "customfields".
 **Attention : celui ci est expérimental et mérité d'être testé plus fortement. Nous vous conseillons fortement de sauvegarder vos données avant de l'utiliser**
          </fr>
       </long>
@@ -98,6 +98,11 @@ Il existe un [script de migration](https://github.com/pluginsGLPI/customfields/b
       <author>Olivier Moron</author>
    </authors>
    <versions>
+      <version>
+         <num>1.25.2</num>
+         <compatibility>~12.0.0</compatibility>
+         <download_url>https://github.com/pluginsGLPI/fields/releases/download/1.25.2/glpi-fields-1.25.2.tar.bz2</download_url>
+      </version>
       <version>
          <num>1.24.8</num>
          <compatibility>~11.0.2</compatibility>
