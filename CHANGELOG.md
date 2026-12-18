@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [1.25.2] - 2026-12-17
 
+### Added
+
+- Add a "Conditions to hide field" tab on containers
+
+
 ### Changed
 
 - Make the plugin compatible with the Content Security Policy
