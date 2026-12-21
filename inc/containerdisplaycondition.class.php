@@ -204,7 +204,7 @@ class PluginFieldsContainerDisplayCondition extends CommonDBChild
         return $conditions;
     }
 
-    private function getItemtypesForContainer(int $container_id): array
+    public function getItemtypesForContainer(int $container_id): array
     {
         /** @var DBmysql $DB */
         global $DB;
@@ -232,6 +232,16 @@ class PluginFieldsContainerDisplayCondition extends CommonDBChild
 
     public static function getFieldName($so_id, $itemtype)
     {
+        if (str_starts_with((string) $so_id, 'field_')) {
+            $field_id = (int) substr((string) $so_id, strlen('field_'));
+            $field    = new PluginFieldsField();
+            if ($field->getFromDB($field_id)) {
+                echo PluginFieldsLabelTranslation::getLabelFor($field->fields + ['itemtype' => PluginFieldsField::class]);
+            }
+
+            return;
+        }
+
         echo Search::getOptions($itemtype)[$so_id]['name'];
     }
 
@@ -241,8 +251,8 @@ class PluginFieldsContainerDisplayCondition extends CommonDBChild
         global $CFG_GLPI;
 
         $rand = mt_rand();
-        $out  = '';
-        $out .= Dropdown::showFromArray('search_option', self::removeBlackListedOption(Search::getOptions($itemtype), $itemtype), ['display_emptychoice' => true, 'display' => false, 'rand' => $rand]);
+
+        $out = Dropdown::showFromArray('search_option', self::getGroupedSearchOptions($itemtype), ['display_emptychoice' => true, 'display' => false, 'rand' => $rand]);
 
         $out .= Ajax::updateItemOnSelectEvent(
             'dropdown_search_option' . $rand,
@@ -260,6 +270,58 @@ class PluginFieldsContainerDisplayCondition extends CommonDBChild
 
     public static function showSearchOptionCondition($searchoption_id, $itemtype, ?string $condition = null, ?string $value = null)
     {
+        if (str_starts_with((string) $searchoption_id, 'field_')) {
+            $field_id  = (int) substr((string) $searchoption_id, strlen('field_'));
+            $field_obj = new PluginFieldsField();
+
+            $twig_params = [
+                'rand'            => random_int(0, mt_getrandmax()),
+                'is_dropdown'     => false,
+                'is_specific'     => false,
+                'is_list_values'  => false,
+                'condition'       => $condition,
+                'value'           => $value,
+                'list_conditions' => self::getComparisonOperators(),
+            ];
+
+            if ($field_obj->getFromDB($field_id)) {
+                $field_type       = $field_obj->fields['type'];
+                $dropdown_matches = [];
+
+                if ($field_type === 'dropdown') {
+                    // Plugin's own managed dropdown (flat list, not a tree).
+                    $twig_params['is_dropdown']       = true;
+                    $twig_params['dropdown_itemtype']  = PluginFieldsDropdown::getClassname($field_obj->fields['name']);
+                    $twig_params['dropdown_option']    = [];
+                    $twig_params['list_conditions']    = self::getComparisonOperators(true, false);
+                } elseif (
+                    preg_match('/^dropdown-(?<class>.+)$/i', (string) $field_type, $dropdown_matches)
+                    && class_exists($dropdown_matches['class'])
+                ) {
+                    // Linked to a real GLPI itemtype's own dropdown.
+                    $twig_params['is_dropdown']       = true;
+                    $twig_params['dropdown_itemtype']  = $dropdown_matches['class'];
+                    $twig_params['dropdown_option']    = [];
+                    $twig_params['list_conditions']    = self::getComparisonOperators(
+                        true,
+                        is_a($dropdown_matches['class'], CommonTreeDropdown::class, true),
+                    );
+                } elseif ($field_type === 'yesno') {
+                    $twig_params['is_specific']     = true;
+                    $twig_params['is_list_values']  = true;
+                    $twig_params['list_values']     = [0 => __('No'), 1 => __('Yes')];
+                    $twig_params['list_conditions'] = self::getComparisonOperators(true);
+                }
+                // else: text/textarea/richtext/number/url/date/datetime/glpi_item -
+                // no datatype-specific picker available, fall back to the plain
+                // value input with the generic comparison operators (set above).
+            }
+
+            TemplateRenderer::getInstance()->display('@fields/forms/container_display_condition_so_condition.html.twig', $twig_params);
+
+            return;
+        }
+
         $so = Search::getOptions($itemtype)[$searchoption_id];
 
         $itemtypetable = $itemtype::getTable();
@@ -320,6 +382,46 @@ class PluginFieldsContainerDisplayCondition extends CommonDBChild
 
     public static function getRawValue($searchoption_id, $itemtype, $value)
     {
+        if (str_starts_with((string) $searchoption_id, 'field_')) {
+            $field_id  = (int) substr((string) $searchoption_id, strlen('field_'));
+            $field_obj = new PluginFieldsField();
+
+            if ($field_obj->getFromDB($field_id)) {
+                $field_type       = $field_obj->fields['type'];
+                $dropdown_matches = [];
+
+                if ($field_type === 'dropdown') {
+                    $classname = PluginFieldsDropdown::getClassname($field_obj->fields['name']);
+                    $dbu       = new DbUtils();
+                    $dropdown  = $dbu->getItemForItemtype($classname);
+                    if ($dropdown !== false && $dropdown->getFromDB($value)) {
+                        echo $dropdown->fields['name'];
+
+                        return;
+                    }
+                } elseif (
+                    preg_match('/^dropdown-(?<class>.+)$/i', (string) $field_type, $dropdown_matches)
+                    && class_exists($dropdown_matches['class'])
+                ) {
+                    $dbu      = new DbUtils();
+                    $dropdown = $dbu->getItemForItemtype($dropdown_matches['class']);
+                    if ($dropdown !== false && $dropdown->getFromDB($value)) {
+                        echo $dropdown->fields['name'];
+
+                        return;
+                    }
+                } elseif ($field_type === 'yesno') {
+                    echo $value ? __('Yes') : __('No');
+
+                    return;
+                }
+            }
+
+            echo $value;
+
+            return;
+        }
+
         $so            = Search::getOptions($itemtype)[$searchoption_id];
         $itemtypetable = $itemtype::getTable();
 
@@ -438,23 +540,48 @@ class PluginFieldsContainerDisplayCondition extends CommonDBChild
 
     public function checkCondition($item)
     {
-        $value        = $this->fields['value'];
-        $condition    = $this->fields['condition'];
-        $searchOption = Search::getOptions($item::class)[$this->fields['search_option']];
+        $value     = $this->fields['value'];
+        $condition = $this->fields['condition'];
 
-        $fields = array_merge($item->fields, $item->input);
+        if (str_starts_with((string) $this->fields['search_option'], 'field_')) {
+            $field_id      = (int) substr((string) $this->fields['search_option'], strlen('field_'));
+            $trigger_value = PluginFieldsField::getPluginFieldValueForItem($field_id, $item);
 
+            return $this->evaluateCondition($trigger_value, $condition, $value);
+        }
+
+        $searchOption  = Search::getOptions($item::class)[$this->fields['search_option']];
+        $fields        = array_merge($item->fields, $item->input);
+        $trigger_value = $fields[$searchOption['linkfield']] ?? null;
+
+        return $this->evaluateCondition($trigger_value, $condition, $value, $searchOption);
+    }
+
+    /**
+     * Compare a trigger value against the configured condition/value.
+     *
+     * @param mixed      $trigger_value Current value of the trigger field
+     * @param string     $condition     One of the SHOW_CONDITION_* constants
+     * @param string     $value         Configured comparison value
+     * @param array|null $searchOption  Native search option row (only needed/available
+     *                                  for UNDER/NOT_UNDER, which require tree lookups
+     *                                  and are not supported for Fields-plugin triggers)
+     *
+     * @return bool true if the block/field must be displayed, false if it must be hidden
+     */
+    private function evaluateCondition($trigger_value, $condition, $value, ?array $searchOption = null): bool
+    {
         switch ($condition) {
             case self::SHOW_CONDITION_EQ:
                 // '='
-                if ($value == $fields[$searchOption['linkfield']]) {
+                if ($value == $trigger_value) {
                     return false;
                 }
 
                 break;
             case self::SHOW_CONDITION_NE:
                 // '≠'
-                if ($value != $fields[$searchOption['linkfield']]) {
+                if ($value != $trigger_value) {
                     return false;
                 }
 
@@ -462,28 +589,37 @@ class PluginFieldsContainerDisplayCondition extends CommonDBChild
             case self::SHOW_CONDITION_LT:
             case self::SHOW_CONDITION_GT:
                 // '<';
-                if ($fields[$searchOption['linkfield']] > $value) {
+                if ($trigger_value > $value) {
                     return false;
                 }
 
                 break;
             case self::SHOW_CONDITION_REGEX:
                 //'regex';
-                if (self::checkRegex($value) && preg_match_all($value . 'i', (string) $fields[$searchOption['linkfield']]) > 0) {
+                if (self::checkRegex($value) && preg_match_all($value . 'i', (string) $trigger_value) > 0) {
                     return false;
                 }
 
                 break;
             case self::SHOW_CONDITION_UNDER:
+                if ($searchOption === null) {
+                    // Not supported for Fields-plugin field triggers (no tree data).
+                    break;
+                }
+
                 $sons = getSonsOf($searchOption['table'], $value);
-                if (in_array($fields[$searchOption['linkfield']], $sons)) {
+                if (in_array($trigger_value, $sons)) {
                     return false;
                 }
 
                 break;
             case self::SHOW_CONDITION_NOT_UNDER:
+                if ($searchOption === null) {
+                    break;
+                }
+
                 $sons = getSonsOf($searchOption['table'], $value);
-                if (!in_array($fields[$searchOption['linkfield']], $sons)) {
+                if (!in_array($trigger_value, $sons)) {
                     return false;
                 }
 
@@ -562,6 +698,30 @@ class PluginFieldsContainerDisplayCondition extends CommonDBChild
         TemplateRenderer::getInstance()->display('@fields/container_display_conditions.html.twig', $twig_params);
     }
 
+    /**
+     * Build the same grouped (native + Fields-plugin) option list used by both
+     * the "add" cascading dropdown (showItemtypeFieldForm) and the "edit" form
+     * (showForm), so a condition already using a plugin-field trigger keeps
+     * showing it as selected when reopened for editing.
+     *
+     * @param string $itemtype Trigger itemtype
+     *
+     * @return array
+     */
+    public static function getGroupedSearchOptions(string $itemtype): array
+    {
+        $grouped_options = [
+            __('Standard fields', 'fields') => self::removeBlackListedOption(Search::getOptions($itemtype), $itemtype),
+        ];
+
+        $plugin_fields = PluginFieldsField::getFieldsForItemtype($itemtype);
+        if (!empty($plugin_fields)) {
+            $grouped_options[__('Fields plugin fields', 'fields')] = $plugin_fields;
+        }
+
+        return $grouped_options;
+    }
+
     public function showForm($ID, array $options = [])
     {
         $container_id = $options['plugin_fields_containers_id'];
@@ -570,9 +730,9 @@ class PluginFieldsContainerDisplayCondition extends CommonDBChild
             'container_display_condition' => $this,
             'container_id'                => $container_id,
             'container_itemtypes'         => $this->getItemtypesForContainer($container_id),
-            'search_options'              => $this->isNewItem()
+            'search_options'              => $this->isNewItem() || empty($this->fields['itemtype'])
                 ? []
-                : self::removeBlackListedOption(Search::getOptions($this->fields['itemtype']), $this->fields['itemtype']),
+                : self::getGroupedSearchOptions($this->fields['itemtype']),
         ];
         TemplateRenderer::getInstance()->display('@fields/forms/container_display_condition.html.twig', $twig_params);
 
