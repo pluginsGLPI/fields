@@ -395,6 +395,46 @@ final class ContainerItemUpdateTest extends DbTestCase
         $this->assertSame('filled value', $plugin_row[$field_name]);
     }
 
+    public function testCreateWithFakedFormMarkerAndMissingMandatoryDomField(): void
+    {
+        $this->login();
+
+        $container = $this->createFieldContainer([
+            'label'        => 'Mandatory Faked Form Container',
+            'type'         => 'dom',
+            'itemtypes'    => [Ticket::class],
+            'is_active'    => 1,
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+        ]);
+
+        $this->createField([
+            'label'                                     => 'Mandatory Field',
+            'type'                                      => 'text',
+            PluginFieldsContainer::getForeignKeyField() => $container->getID(),
+            'ranking'                                   => 1,
+            'is_active'                                 => 1,
+            'is_readonly'                               => 0,
+            'mandatory'                                 => 1,
+        ]);
+
+        $this->simulateApiBoot();
+
+        // a web request only submits strings: it cannot pass itself off as a GLPI form
+        $ticket = new Ticket();
+        $this->assertFalse($ticket->add([
+            'name'                               => 'Ticket with faked form marker',
+            'content'                            => 'Test creation',
+            'entities_id'                        => 0,
+            PluginFieldsContainer::FROM_FORM_KEY => '1',
+        ]));
+        $this->hasSessionMessageThatContains(__('Some mandatory fields are empty', 'fields'), ERROR);
+        $this->hasSessionMessageThatContains(
+            __('The form or source creating this item does not provide the mandatory fields above: map them to it, or make them optional.', 'fields'),
+            ERROR,
+        );
+    }
+
     public function testCreateWithAssignedTechnicianAndMandatoryDomField(): void
     {
         $this->login();
