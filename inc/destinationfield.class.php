@@ -86,6 +86,10 @@ class PluginFieldsDestinationField extends AbstractConfigField
             throw new InvalidArgumentException("Unexpected config class");
         }
 
+        // Like the mandatory fields of the ITIL template, the mandatory fields are not enforced on an item created by a form:
+        // the form decides which questions are required
+        $input[PluginFieldsContainer::FROM_FORM_KEY] = true;
+
         if ((bool) $config->getValue()) {
             $answers = $answers_set->getAnswersByTypes([
                 PluginFieldsQuestionType::class,

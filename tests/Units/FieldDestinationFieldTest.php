@@ -33,6 +33,10 @@ namespace GlpiPlugin\Field\Tests\Units;
 use CommonITILObject;
 use Glpi\Form\AnswersHandler\AnswersHandler;
 use Glpi\Form\Destination\CommonITILField\SimpleValueConfig;
+use Glpi\Form\Destination\CommonITILField\ValidationField;
+use Glpi\Form\Destination\CommonITILField\ValidationFieldConfig;
+use Glpi\Form\Destination\CommonITILField\ValidationFieldStrategy;
+use Glpi\Form\Destination\CommonITILField\ValidationFieldStrategyConfig;
 use Glpi\Form\Destination\FormDestinationProblem;
 use Glpi\Form\Form;
 use Glpi\Form\QuestionType\QuestionTypeShortText;
@@ -49,7 +53,9 @@ use PluginFieldsDestinationField;
 use PluginFieldsQuestionType;
 use Problem;
 use Ticket;
+use TicketValidation;
 use User;
+use ValidationStep;
 
 final class FieldDestinationFieldTest extends AbstractDestinationFieldTest
 {
@@ -143,6 +149,7 @@ final class FieldDestinationFieldTest extends AbstractDestinationFieldTest
 
     public function tearDown(): void
     {
+        unset($GLOBALS['GLPI_IS_COMMAND_LINE']);
         GLPITestCase::tearDown();
         $this->tearDownFieldTest();
     }
@@ -318,6 +325,45 @@ final class FieldDestinationFieldTest extends AbstractDestinationFieldTest
 
         $location1->delete($location1->fields, true);
         $location2->delete($location2->fields, true);
+    }
+
+    public function testDestinationWithMandatoryFieldNotAskedByForm(): void
+    {
+        $this->login();
+        $this->createField([
+            'label'                                     => 'Mandatory field',
+            'type'                                      => 'text',
+            PluginFieldsContainer::getForeignKeyField() => $this->blocks[Ticket::class]->getID(),
+            'ranking'                                   => 5,
+            'is_active'                                 => 1,
+            'is_readonly'                               => 0,
+            'mandatory'                                 => 1,
+        ]);
+
+        // the approval updates the ticket while it is being added, linking the form to it refreshes its modification date
+        $form = $this->createForm((new FormBuilder())->addQuestion("Short text", QuestionTypeShortText::class));
+        $config = new ValidationFieldConfig([
+            new ValidationFieldStrategyConfig(
+                strategy: ValidationFieldStrategy::SPECIFIC_ACTORS,
+                specific_actors: ['users_id-' . getItemByTypeName(User::class, 'tech', true)],
+                specific_validation_step_id: ValidationStep::getDefault()->getID(),
+            ),
+        ]);
+        $destination = current($form->getDestinations());
+        $this->updateItem($destination::class, $destination->getID(), [
+            'config' => [ValidationField::getKey() => array_merge(
+                [ValidationFieldConfig::STRATEGIES => [ValidationFieldStrategy::SPECIFIC_ACTORS->value]],
+                $config->jsonSerialize()[ValidationFieldConfig::STRATEGY_CONFIGS],
+            )],
+        ], ['config']);
+
+        // Like a mandatory field of the ticket template, the mandatory field must not block a form the question is not asked in
+        // (a form is submitted from the web, where the mandatory check is not bypassed as in command line)
+        $GLOBALS['GLPI_IS_COMMAND_LINE'] = false;
+        $ticket = $this->sendFormAndGetCreatedTicket($form, ["Short text" => "Test value"]);
+
+        $this->assertSame(1, countElementsInTable(TicketValidation::getTable(), ['tickets_id' => $ticket->getID()]));
+        $this->hasNoSessionMessage(ERROR);
     }
 
     #[Override]

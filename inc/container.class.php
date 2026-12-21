@@ -36,6 +36,12 @@ class PluginFieldsContainer extends CommonDBTM
 {
     use Clonable;
 
+    /**
+     * Input key marking an item created by a GLPI form, with the boolean true: its mandatory fields are not enforced
+     * (a web request only submits strings, it cannot fake this boolean set by the form destination)
+     */
+    public const FROM_FORM_KEY = '_plugin_fields_from_form';
+
     public static string $rightname = 'config';
 
     /**
@@ -2054,7 +2060,8 @@ HTML;
             || Session::isCron()
             || isAPI()
             || !empty($data['_auto_import'])
-            || !empty($data['is_dynamic']);
+            || !empty($data['is_dynamic'])
+            || self::isCreatedFromForm($data);
     }
 
     /**
@@ -2560,6 +2567,14 @@ HTML;
      */
     public static function preItem(CommonDBTM $item)
     {
+        //update only refreshing the modification date (ex: an item or a document linked to a ticket): no field to check nor store
+        if (
+            !$item->isNewItem()
+            && array_diff(array_keys($item->input), ['id', 'date_mod', '_do_update_date_mod', '_forcenotif', '_disablenotif', '_no_history']) === []
+        ) {
+            return false;
+        }
+
         //find container(s) (if none exist, do nothing)
         if (isset($item->input['c_id'])) {
             $c_ids = [$item->input['c_id']];
@@ -2675,6 +2690,14 @@ HTML;
     }
 
     /**
+     * Whether the input (of an item, or the data of its fields) comes from a GLPI form
+     */
+    private static function isCreatedFromForm(array $input): bool
+    {
+        return ($input[self::FROM_FORM_KEY] ?? null) === true;
+    }
+
+    /**
      * Whether the item is being added
      */
     private static function isBeingAdded(CommonDBTM $item): bool
@@ -2719,12 +2742,16 @@ HTML;
 
         //nothing submitted for this container in this request (e.g. untouched Tab)
         //tab containers can't be filled before the item exists, so skip on creation
-        //(including the updates triggered while the item is being added)
-        if (($item->isNewItem() || self::isBeingAdded($item)) && $loc_c->fields['type'] !== 'dom') {
+        if ($item->isNewItem() && $loc_c->fields['type'] !== 'dom') {
             return [];
         }
 
-        if (!empty($item->input['_from_assignment'])) {
+        //update triggered while the item is being added (ex: approval, document): the add has just checked the mandatory fields
+        if (self::isBeingAdded($item)) {
+            return [];
+        }
+
+        if (!empty($item->input['_from_assignment']) || self::isCreatedFromForm($item->input)) {
             return [];
         }
 
@@ -2820,6 +2847,10 @@ HTML;
 
         if (!empty($item->input['is_dynamic'])) {
             $data['is_dynamic'] = true;
+        }
+
+        if (self::isCreatedFromForm($item->input)) {
+            $data[self::FROM_FORM_KEY] = true;
         }
 
         // Add status so it can be used with status overrides

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Fix mandatory fields blocking the creation of a ticket by a GLPI form that does not ask them
+
 ## [1.25.2] - 2026-12-17
 
 ### Changed
