@@ -33,6 +33,7 @@ declare(strict_types=1);
 namespace GlpiPlugin\Field\Tests\Units;
 
 use Computer;
+use Entity;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\GLPITestCase;
 use GlpiPlugin\Field\Tests\FieldTestTrait;
@@ -98,6 +99,43 @@ final class LabelTranslationTest extends DbTestCase
                 'label'    => 'Translated label',
             ]);
             $this->assertSame('Translated label', PluginFieldsLabelTranslation::getLabelFor($item));
+        } finally {
+            $_SESSION['glpilanguage'] = $language;
+        }
+    }
+
+    public function testContainerTabNameIsTranslated(): void
+    {
+        $container = $this->createFieldContainer([
+            'label'        => 'Tab name ' . $this->getUniqueString(),
+            'type'         => 'tab',
+            'itemtypes'    => [Computer::class],
+            'is_active'    => 1,
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+        ]);
+        $this->createItem(PluginFieldsLabelTranslation::class, [
+            'itemtype' => PluginFieldsContainer::class,
+            'items_id' => $container->getID(),
+            'language' => 'fr_FR',
+            'label'    => 'Translated tab name',
+        ]);
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Computer ' . $this->getUniqueString(),
+            'entities_id' => getItemByTypeName(Entity::class, '_test_root_entity', true),
+        ]);
+
+        $language = $_SESSION['glpilanguage'];
+        try {
+            $_SESSION['glpilanguage'] = 'fr_FR';
+            $tabs = $container->getTabNameForItem($computer);
+            $this->assertStringContainsString('Translated tab name', $tabs[$container->getID()]);
+            $this->assertStringNotContainsString($container->fields['label'], $tabs[$container->getID()]);
+
+            // Without translation in the session language, the label of the container is used
+            $_SESSION['glpilanguage'] = 'es_ES';
+            $tabs = $container->getTabNameForItem($computer);
+            $this->assertStringContainsString($container->fields['label'], $tabs[$container->getID()]);
         } finally {
             $_SESSION['glpilanguage'] = $language;
         }
