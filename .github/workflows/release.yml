@@ -5,9 +5,55 @@ on:
     tags:
       - "*"
 
+permissions:
+  contents: "read"
+
 jobs:
-  publish-release:
+  # Generated before the release exists, so it is created once with its final notes (releases are immutable)
+  release-notes:
+    name: "Generate release notes"
+    runs-on: "ubuntu-latest"
     permissions:
       contents: "write"
+    outputs:
+      body: "${{ steps.notes.outputs.body }}"
+    steps:
+      - name: "Generate notes categorised per .github/release.yml"
+        id: "notes"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          TAG_NAME: "${{ github.ref_name }}"
+        run: |
+          set -euo pipefail
+          # Random delimiter: the notes hold pull request titles, which must not end the block early
+          delimiter="EOF_$(od --address-radix=n --read-bytes=16 --format=x1 /dev/urandom | tr --delete ' \n')"
+
+          # A plugin released for several GLPI versions tags each line (3.0.0+glpi11, 3.0.0+glpi12): the notes start
+          # from the latest release of the same line. A stable release skips the pre-releases (a "-" in the tag, as
+          # some are not flagged as such), to list everything since the previous stable one. Any other tag, or no such
+          # release, leaves the choice of the previous release to GitHub.
+          args=(-f "tag_name=${TAG_NAME}")
+          if [[ "${TAG_NAME}" =~ \+glpi[0-9]+$ ]]; then
+            previous="$(SUFFIX="${BASH_REMATCH[0]}" gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+              --jq '[.[] | select(.draft | not) | .tag_name
+                | select(endswith(env.SUFFIX) and . != env.TAG_NAME)
+                | select((env.TAG_NAME | contains("-")) or (contains("-") | not))][0] // ""')"
+            if [[ -n "${previous}" ]]; then
+              args+=(-f "previous_tag_name=${previous}")
+            fi
+          fi
+
+          {
+            printf '%s\n' "body<<${delimiter}"
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" --method POST "${args[@]}" --jq '.body'
+            printf '%s\n' "${delimiter}"
+          } >> "$GITHUB_OUTPUT"
+
+  publish-release:
     name: "Publish release"
+    needs: ["release-notes"]
+    permissions:
+      contents: "write"
     uses: "glpi-project/plugin-release-workflows/.github/workflows/publish-release.yml@v1"
+    with:
+      release-body: "${{ needs.release-notes.outputs.body }}"
