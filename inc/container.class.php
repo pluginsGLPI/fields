@@ -2274,7 +2274,8 @@ HTML;
                 }
             }
 
-            if ($item->isNewItem()) {
+            // nothing stored yet: the form displays the default value, store it
+            if ($stored_values === []) {
                 $data += self::getDefaultInput($field);
             }
         }

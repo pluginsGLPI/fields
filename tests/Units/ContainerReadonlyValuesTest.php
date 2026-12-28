@@ -251,6 +251,43 @@ final class ContainerReadonlyValuesTest extends DbTestCase
         $this->assertSame('new', $values[$editable_name]);
     }
 
+    public function testTabBlockReadonlyFieldKeepsItsDefaultOnFirstSaveOfExistingItem(): void
+    {
+        // The item exists before the block: it has no stored values and its form displays the default ones
+        $computer      = $this->createComputer();
+        $container     = $this->createContainer('tab');
+        $readonly_name = $this->createTextField($container, 'Locked', 1, 'locked default', 'textarea');
+        $editable_name = $this->createTextField($container, 'Editable', 0);
+
+        $data = PluginFieldsContainer::removeReadonlyValues(
+            $this->buildData($container, $computer, [$readonly_name => 'hacked', $editable_name => 'new']),
+            $computer,
+        );
+        $this->assertTrue($container->updateFieldsValues($data, Computer::class, false));
+
+        $values = $this->getStoredValues($container, $computer);
+        $this->assertSame('locked default', $values[$readonly_name]);
+        $this->assertSame('new', $values[$editable_name]);
+    }
+
+    public function testDomBlockReadonlyFieldKeepsItsDefaultOnFirstSaveOfExistingItem(): void
+    {
+        $computer      = $this->createComputer();
+        $container     = $this->createContainer('dom');
+        $readonly_name = $this->createTextField($container, 'Locked', 1, 'locked default', 'textarea');
+        $editable_name = $this->createTextField($container, 'Editable', 0);
+
+        $this->updateItem(Computer::class, $computer->getID(), [
+            'name'         => 'Renamed',
+            $readonly_name => 'hacked',
+            $editable_name => 'new',
+        ], [$readonly_name, $editable_name]);
+
+        $values = $this->getStoredValues($container, $computer);
+        $this->assertSame('locked default', $values[$readonly_name]);
+        $this->assertSame('new', $values[$editable_name]);
+    }
+
     private function createContainer(string $type): PluginFieldsContainer
     {
         return $this->createFieldContainer([
@@ -263,11 +300,11 @@ final class ContainerReadonlyValuesTest extends DbTestCase
         ]);
     }
 
-    private function createTextField(PluginFieldsContainer $container, string $label, int $is_readonly, string $default_value = ''): string
+    private function createTextField(PluginFieldsContainer $container, string $label, int $is_readonly, string $default_value = '', string $type = 'text'): string
     {
         $field = $this->createField([
             'label'                                     => $label,
-            'type'                                      => 'text',
+            'type'                                      => $type,
             PluginFieldsContainer::getForeignKeyField() => $container->getID(),
             'ranking'                                   => 1,
             'is_active'                                 => 1,

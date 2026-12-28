@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Fix default values of read-only fields being emptied on the first save of an existing item
+
 ## [1.24.8] - 2026-12-04
 
 ### Changed
