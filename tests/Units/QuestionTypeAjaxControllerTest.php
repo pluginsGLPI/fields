@@ -64,10 +64,24 @@ final class QuestionTypeAjaxControllerTest extends QuestionTypeTestCase
         $this->invokeController();
     }
 
-    public function testBlockOutsideActiveEntitiesIsDenied(): void
+    public function testBlockOutsideActiveEntitiesIsAllowed(): void
     {
+        // The block is proposed by the form editor as the profile gives access to its entity
         $this->login();
         $this->setEntity(getItemByTypeName(Entity::class, '_test_child_1', true), false);
+
+        $response = $this->invokeController();
+
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+    }
+
+    public function testBlockOutsideProfileEntitiesIsDenied(): void
+    {
+        $this->login();
+        $entity_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $_SESSION['glpiactiveprofile']['entities'] = [
+            $entity_id => ['id' => $entity_id, 'name' => '_test_child_1', 'is_recursive' => 0],
+        ];
 
         $this->expectException(AccessDeniedHttpException::class);
         $this->invokeController();

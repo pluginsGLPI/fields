@@ -125,6 +125,66 @@ final class FieldQuestionTypeTest extends QuestionTypeTestCase
         );
     }
 
+    public function testFieldsQuestionIsAvailableWhateverTheActiveEntity(): void
+    {
+        // Arrange: only the root entity is active, the block of the test root entity isn't visible from it
+        $this->login();
+        $this->setEntity(0, false);
+        $this->deleteSingletonInstance([
+            QuestionTypesManager::class,
+        ]);
+
+        // Act: register the plugin question types
+        plugin_fields_register_plugin_types();
+        $manager = QuestionTypesManager::getInstance();
+
+        // Assert: the question type and its category are registered and the block can still be selected
+        $this->assertContains(
+            PluginFieldsQuestionType::class,
+            array_map(fn($type) => $type::class, $manager->getQuestionTypes()),
+        );
+        $this->assertContains(
+            PluginFieldsQuestionTypeCategory::class,
+            array_map(fn($category) => $category::class, $manager->getCategories()),
+        );
+        $this->assertArrayHasKey($this->block->getID(), (new PluginFieldsQuestionType())->getSubTypes());
+    }
+
+    public function testFieldsQuestionBlocksAreRestrictedToTheProfileEntities(): void
+    {
+        // Arrange: create a form with a Field question
+        $this->login();
+        $builder = new FormBuilder("My form");
+        $builder->addQuestion(
+            "My question",
+            PluginFieldsQuestionType::class,
+            extra_data: json_encode($this->getFieldExtraDataConfig('glpi_item')),
+        );
+        $form = $this->createForm($builder);
+
+        // Arrange: limit the active profile to an entity from which the block isn't visible
+        $entity_id = getItemByTypeName('Entity', '_test_child_2', true);
+        $_SESSION['glpiactiveprofile']['entities'] = [
+            $entity_id => ['id' => $entity_id, 'name' => '_test_child_2', 'is_recursive' => 0],
+        ];
+        $question_type = new PluginFieldsQuestionType();
+
+        // Assert: the block can't be selected, but the question type stays registered
+        $this->assertArrayNotHasKey($this->block->getID(), $question_type->getSubTypes());
+        $this->assertTrue(PluginFieldsQuestionType::hasAvailableFields());
+        $this->assertStringContainsString(
+            'No additional field is available in your entities.',
+            $question_type->renderAdministrationTemplate(null),
+        );
+
+        // Assert: the existing question can still be saved
+        $this->updateItem(Question::class, $this->getQuestionId($form, "My question"), [
+            'name'       => 'My updated question',
+            'type'       => PluginFieldsQuestionType::class,
+            'extra_data' => json_encode($this->getFieldExtraDataConfig('glpi_item')),
+        ], ['extra_data']);
+    }
+
     public function testFieldsQuestionEditorRendering(): void
     {
         $this->login();
