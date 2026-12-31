@@ -38,7 +38,6 @@ use PluginFieldsContainer;
 use PluginFieldsField;
 use PluginFieldsProfile;
 use PluginFieldsQuestionType;
-use Session;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -70,8 +69,9 @@ final class QuestionTypeAjaxController extends AbstractController
             throw new NotFoundHttpException();
         }
 
+        // The block must be one of the blocks proposed by the form editor
         if (
-            !Session::haveAccessToEntity($block->fields['entities_id'], (bool) $block->fields['is_recursive'])
+            !array_key_exists($block->getID(), (new PluginFieldsQuestionType())->getSubTypes())
             || PluginFieldsProfile::getRightOnContainer((int) ($_SESSION['glpiactiveprofile']['id'] ?? 0), $block->getID()) < READ
         ) {
             throw new AccessDeniedHttpException();

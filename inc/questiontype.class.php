@@ -171,8 +171,8 @@ final class PluginFieldsQuestionType extends AbstractQuestionType implements For
             return false;
         }
 
-        // Check if the block_id exists
-        $available_blocks = $this->getAvailableBlocks();
+        // Check if the block_id exists, whatever the active entities are, so that a form can be saved from any entity
+        $available_blocks = $this->getAvailableBlocks(false);
         if (!isset($available_blocks[$input['block_id']])) {
             return false;
         }
@@ -206,13 +206,22 @@ final class PluginFieldsQuestionType extends AbstractQuestionType implements For
 
         $current_field = PluginFieldsField::getById($current_field_id);
 
+        $twig = TemplateRenderer::getInstance();
+
+        // No block is visible from the entities of the active profile: there is no field to select
+        if (!$current_field instanceof PluginFieldsField) {
+            return $twig->renderFromStringTemplate(
+                "{% import 'components/alerts_macros.html.twig' as alerts %}{{ alerts.alert_info(message) }}",
+                ['message' => __('No additional field is available in your entities.', 'fields')],
+            );
+        }
+
         // Compute default value for the field
         $default_value = null;
         if ($question instanceof Question) {
             $default_value = $this->decodeDefaultValue($question);
         }
 
-        $twig = TemplateRenderer::getInstance();
         return $twig->render('@fields/question_type_administration.html.twig', [
             'question'          => $question,
             'default_value'     => $default_value,
@@ -464,21 +473,18 @@ final class PluginFieldsQuestionType extends AbstractQuestionType implements For
         return $config->getFieldId();
     }
 
-    private function getAvailableBlocks(): array
+    /**
+     * Get the blocks that can be used by a question
+     *
+     * @param bool $restrict_to_profile_entities Only return the blocks visible from the entities of the active profile,
+     *                                           whatever the active entities are
+     */
+    private function getAvailableBlocks(bool $restrict_to_profile_entities = true): array
     {
         $field_container  = new PluginFieldsContainer();
         $available_blocks = [];
 
-        // No session and not CLI: return early to avoid invalid SQL criterion from
-        // getEntitiesRestrictCriteria() (returns entities_id = '' on integer column,
-        // producing MySQL warning 1292). Consistent with the guard in setup.php.
-        if (!Session::getLoginUserID() && !isCommandLine()) {
-            return $available_blocks;
-        }
-
-        $entity_restrict = isCommandLine() ? [] : getEntitiesRestrictCriteria(PluginFieldsContainer::getTable(), '', '', true);
-
-        $result           = $field_container->find([
+        $criteria = [
             'is_active' => 1,
             'type'      => 'dom',
             'OR'        => [
@@ -486,12 +492,48 @@ final class PluginFieldsQuestionType extends AbstractQuestionType implements For
                 ['itemtypes' => ['LIKE', '%\"Change\"%']],
                 ['itemtypes' => ['LIKE', '%\"Problem\"%']],
             ],
-        ] + $entity_restrict, 'name');
+        ];
+
+        if ($restrict_to_profile_entities) {
+            // No session and not CLI: no entity to restrict on. Consistent with the guard in setup.php.
+            if (!Session::getLoginUserID() && !isCommandLine()) {
+                return $available_blocks;
+            }
+
+            $profile_entities = $this->getProfileEntities();
+            if ($profile_entities !== null) {
+                $criteria[] = getEntitiesRestrictCriteria(PluginFieldsContainer::getTable(), '', $profile_entities, true);
+            }
+        }
+
+        $result = $field_container->find($criteria, 'name');
         foreach ($result as $id => $data) {
             $available_blocks[$id] = $data['label'];
         }
 
         return $available_blocks;
+    }
+
+    /**
+     * Get the entities of the active profile (with their sub-entities when recursive)
+     *
+     * @return int[]|null null when there is no active profile
+     */
+    private function getProfileEntities(): ?array
+    {
+        if (!isset($_SESSION['glpiactiveprofile']['entities'])) {
+            return null;
+        }
+
+        $entities = [];
+        foreach ($_SESSION['glpiactiveprofile']['entities'] as $profile_entity) {
+            $entities[$profile_entity['id']] = $profile_entity['id'];
+            if ($profile_entity['is_recursive']) {
+                $entities += getSonsOf('glpi_entities', $profile_entity['id']);
+            }
+        }
+
+        return array_values($entities);
     }
 
     public static function getFieldsFromBlock(?int $block_id): array
@@ -516,11 +558,12 @@ final class PluginFieldsQuestionType extends AbstractQuestionType implements For
     }
 
     /**
-     * Check if there is at least one available field in the available blocks
+     * Check if there is at least one available field in the available blocks, whatever the active entities are:
+     * the question type must stay registered for all users, as forms are shared between entities
      */
     public static function hasAvailableFields(): bool
     {
-        $blocks = (new self())->getAvailableBlocks();
+        $blocks = (new self())->getAvailableBlocks(false);
         if ($blocks === []) {
             return false;
         }
