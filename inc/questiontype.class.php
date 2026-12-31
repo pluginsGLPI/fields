@@ -500,7 +500,7 @@ final class PluginFieldsQuestionType extends AbstractQuestionType implements For
                 return $available_blocks;
             }
 
-            $profile_entities = self::getProfileEntities();
+            $profile_entities = $this->getProfileEntities();
             if ($profile_entities !== null) {
                 $criteria[] = getEntitiesRestrictCriteria(PluginFieldsContainer::getTable(), '', $profile_entities, true);
             }
@@ -519,7 +519,7 @@ final class PluginFieldsQuestionType extends AbstractQuestionType implements For
      *
      * @return int[]|null null when there is no active profile
      */
-    private static function getProfileEntities(): ?array
+    private function getProfileEntities(): ?array
     {
         if (!isset($_SESSION['glpiactiveprofile']['entities'])) {
             return null;
