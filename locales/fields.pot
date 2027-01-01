@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 03:37+0000\n"
+"POT-Creation-Date: 2027-01-01 04:58+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,8 +18,28 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
+#: templates/container_display_conditions.html.twig public/js/fields.js:66
+msgid "Add condition to hide block"
+msgstr ""
+
+#: templates/container_display_conditions.html.twig
+#: inc/containerdisplaycondition.class.php:157
+msgid "Condition to hide block"
+msgid_plural "Conditions to hide block"
+msgstr[0] ""
+msgstr[1] ""
+
 #: templates/fields.html.twig
 msgid "show"
+msgstr ""
+
+#: templates/forms/status_override.html.twig inc/field.class.php:332
+msgid "Field"
+msgstr ""
+
+#: templates/forms/status_override.html.twig inc/field.class.php:762
+#: inc/field.class.php:944
+msgid "Read only"
 msgstr ""
 
 #: templates/status_overrides.html.twig public/js/fields.js:104
@@ -38,69 +58,25 @@ msgstr ""
 msgid "Bind additional fields to the destination"
 msgstr ""
 
-#: templates/forms/status_override.html.twig inc/field.class.php:332
-msgid "Field"
+#: ajax/field_specific_fields.php:52
+msgid "Allowed values"
 msgstr ""
 
-#: templates/forms/status_override.html.twig inc/field.class.php:762
-#: inc/field.class.php:944
-msgid "Read only"
+#: ajax/field_specific_fields.php:85
+msgid "Multiple dropdown"
 msgstr ""
 
-#: templates/container_display_conditions.html.twig public/js/fields.js:66
-msgid "Add condition to hide block"
+#: ajax/field_specific_fields.php:89
+msgid "Default value"
 msgstr ""
 
-#: templates/container_display_conditions.html.twig
-#: inc/containerdisplaycondition.class.php:157
-msgid "Condition to hide block"
-msgid_plural "Conditions to hide block"
-msgstr[0] ""
-msgstr[1] ""
+#: ajax/field_specific_fields.php:122
+msgid "Default value will be configurable once field will be created."
+msgstr ""
 
-#: inc/destinationfield.class.php:50 inc/menu.class.php:37 setup.php:240
+#: setup.php:240 inc/destinationfield.class.php:50 inc/menu.class.php:37
 #: front/container.php:34 front/container.form.php:87
 msgid "Additional fields"
-msgstr ""
-
-#: inc/dropdown.class.php:79
-msgid "Updating generated dropdown files"
-msgstr ""
-
-#: inc/toolbox.class.php:122
-msgid "Fix fields names"
-msgstr ""
-
-#: inc/toolbox.class.php:331
-msgid "Component items"
-msgstr ""
-
-#: inc/containerdisplaycondition.class.php:106
-#: inc/containerdisplaycondition.class.php:138
-msgid "under"
-msgstr ""
-
-#: inc/containerdisplaycondition.class.php:107
-#: inc/containerdisplaycondition.class.php:141
-msgid "not under"
-msgstr ""
-
-#: inc/containerdisplaycondition.class.php:113
-#: inc/containerdisplaycondition.class.php:135
-msgid "regular expression matches"
-msgstr ""
-
-#: inc/containerdisplaycondition.class.php:511
-#: inc/containerdisplaycondition.class.php:527
-msgid "You must specify an item type, search option and condition."
-msgstr ""
-
-#: inc/labeltranslation.class.php:250
-msgid "Language"
-msgstr ""
-
-#: inc/labeltranslation.class.php:251
-msgid "Label"
 msgstr ""
 
 #: inc/command/regeneratefilescommand.class.php:43
@@ -113,167 +89,12 @@ msgid ""
 "them."
 msgstr ""
 
-#: inc/container.class.php:62
-msgid "Regenerate container files"
+#: inc/toolbox.class.php:122
+msgid "Fix fields names"
 msgstr ""
 
-#: inc/container.class.php:63 inc/container.class.php:1299
-msgid "Export to YAML"
-msgstr ""
-
-#: inc/container.class.php:295
-#, php-format
-msgid ""
-"Container #%1$d (%2$s) disabled: table name too long. Rename it from its "
-"edit form to reactivate it."
-msgstr ""
-
-#: inc/container.class.php:329
-msgid "Regenerate containers files"
-msgstr ""
-
-#: inc/container.class.php:350
-msgid "Fix container names"
-msgstr ""
-
-#: inc/container.class.php:498
-msgid "Updating generated containers files"
-msgstr ""
-
-#: inc/container.class.php:703 inc/container.class.php:777
-msgid "At least one selected object is not a valid element type"
-msgstr ""
-
-#: inc/container.class.php:715
-msgid "Table name too long: rename the container to reactivate it."
-msgstr ""
-
-#: inc/container.class.php:789
-msgid ""
-"You cannot add several blocks with type 'Insertion in the form' on same "
-"object"
-msgstr ""
-
-#: inc/container.class.php:805
-msgid ""
-"You cannot add several blocks with type 'Insertion in the form of a specific "
-"tab' on same object tab"
-msgstr ""
-
-#: inc/container.class.php:816
-msgid ""
-"At least one selected object cannot be linked with type 'Insertion in the "
-"form of a specific tab'."
-msgstr ""
-
-#: inc/container.class.php:830
-msgid ""
-"Container name is too long for database (digits in name are replaced by "
-"characters, try to remove them)"
-msgstr ""
-
-#: inc/container.class.php:845
-msgid "You cannot add several blocs with identical name on same object"
-msgstr ""
-
-#: inc/container.class.php:1086
-msgid "Block"
-msgstr ""
-
-#: inc/container.class.php:1102
-#, php-format
-msgid "Unknown container #%d."
-msgstr ""
-
-#: inc/container.class.php:1109
-msgid "No associated item type."
-msgstr ""
-
-#: inc/container.class.php:1115
-msgid "Container is not oversized."
-msgstr ""
-
-#: inc/container.class.php:1122
-msgid "Invalid name."
-msgstr ""
-
-#: inc/container.class.php:1140
-#, php-format
-msgid "Still too long: %s."
-msgstr ""
-
-#: inc/container.class.php:1155
-msgid "Name already used for this item type."
-msgstr ""
-
-#: inc/container.class.php:1173
-#, php-format
-msgid "Table %s already exists."
-msgstr ""
-
-#: inc/container.class.php:1217
-#, php-format
-msgid "Renamed to \"%s\" and reactivated, existing data preserved."
-msgstr ""
-
-#: inc/container.class.php:1218
-#, php-format
-msgid "Renamed to \"%s\" and reactivated, no existing data found."
-msgstr ""
-
-#: inc/container.class.php:1401
-msgid "Tab"
-msgstr ""
-
-#: inc/container.class.php:1434
-#, php-format
-msgid "Table name too long (%s):"
-msgstr ""
-
-#: inc/container.class.php:1437
-msgid "New name"
-msgstr ""
-
-#: inc/container.class.php:1440
-msgid "Rename and reactivate"
-msgstr ""
-
-#: inc/container.class.php:1588
-msgid "Add tab"
-msgstr ""
-
-#: inc/container.class.php:1589
-msgid "Insertion in the form (before save button)"
-msgstr ""
-
-#: inc/container.class.php:1590
-msgid "Insertion in the form of a specific tab (before save button)"
-msgstr ""
-
-#: inc/container.class.php:2188
-msgid "Some mandatory fields are empty"
-msgstr ""
-
-#: inc/container.class.php:2192
-msgid ""
-"The form or source creating this item does not provide the mandatory fields "
-"above: map them to it, or make them optional."
-msgstr ""
-
-#: inc/container.class.php:2200
-msgid "Some numeric fields contains non numeric values"
-msgstr ""
-
-#: inc/container.class.php:2205
-msgid "Some URL fields contains invalid links"
-msgstr ""
-
-#: inc/container.class.php:2210
-msgid "Some item fields reference an invalid item"
-msgstr ""
-
-#: inc/container.class.php:2509
-msgid "You do not have the right to modify the fields of this item"
+#: inc/toolbox.class.php:331
+msgid "Component items"
 msgstr ""
 
 #: inc/checkdatabasecommand.class.php:42
@@ -418,6 +239,201 @@ msgstr ""
 msgid "GLPI item"
 msgstr ""
 
+#: inc/containerdisplaycondition.class.php:106
+#: inc/containerdisplaycondition.class.php:138
+msgid "under"
+msgstr ""
+
+#: inc/containerdisplaycondition.class.php:107
+#: inc/containerdisplaycondition.class.php:141
+msgid "not under"
+msgstr ""
+
+#: inc/containerdisplaycondition.class.php:113
+#: inc/containerdisplaycondition.class.php:135
+msgid "regular expression matches"
+msgstr ""
+
+#: inc/containerdisplaycondition.class.php:511
+#: inc/containerdisplaycondition.class.php:527
+msgid "You must specify an item type, search option and condition."
+msgstr ""
+
+#: inc/container.class.php:68
+msgid "Regenerate container files"
+msgstr ""
+
+#: inc/container.class.php:69 inc/container.class.php:1305
+msgid "Export to YAML"
+msgstr ""
+
+#: inc/container.class.php:301
+#, php-format
+msgid ""
+"Container #%1$d (%2$s) disabled: table name too long. Rename it from its "
+"edit form to reactivate it."
+msgstr ""
+
+#: inc/container.class.php:335
+msgid "Regenerate containers files"
+msgstr ""
+
+#: inc/container.class.php:356
+msgid "Fix container names"
+msgstr ""
+
+#: inc/container.class.php:504
+msgid "Updating generated containers files"
+msgstr ""
+
+#: inc/container.class.php:709 inc/container.class.php:783
+msgid "At least one selected object is not a valid element type"
+msgstr ""
+
+#: inc/container.class.php:721
+msgid "Table name too long: rename the container to reactivate it."
+msgstr ""
+
+#: inc/container.class.php:795
+msgid ""
+"You cannot add several blocks with type 'Insertion in the form' on same "
+"object"
+msgstr ""
+
+#: inc/container.class.php:811
+msgid ""
+"You cannot add several blocks with type 'Insertion in the form of a specific "
+"tab' on same object tab"
+msgstr ""
+
+#: inc/container.class.php:822
+msgid ""
+"At least one selected object cannot be linked with type 'Insertion in the "
+"form of a specific tab'."
+msgstr ""
+
+#: inc/container.class.php:836
+msgid ""
+"Container name is too long for database (digits in name are replaced by "
+"characters, try to remove them)"
+msgstr ""
+
+#: inc/container.class.php:851
+msgid "You cannot add several blocs with identical name on same object"
+msgstr ""
+
+#: inc/container.class.php:1092
+msgid "Block"
+msgstr ""
+
+#: inc/container.class.php:1108
+#, php-format
+msgid "Unknown container #%d."
+msgstr ""
+
+#: inc/container.class.php:1115
+msgid "No associated item type."
+msgstr ""
+
+#: inc/container.class.php:1121
+msgid "Container is not oversized."
+msgstr ""
+
+#: inc/container.class.php:1128
+msgid "Invalid name."
+msgstr ""
+
+#: inc/container.class.php:1146
+#, php-format
+msgid "Still too long: %s."
+msgstr ""
+
+#: inc/container.class.php:1161
+msgid "Name already used for this item type."
+msgstr ""
+
+#: inc/container.class.php:1179
+#, php-format
+msgid "Table %s already exists."
+msgstr ""
+
+#: inc/container.class.php:1223
+#, php-format
+msgid "Renamed to \"%s\" and reactivated, existing data preserved."
+msgstr ""
+
+#: inc/container.class.php:1224
+#, php-format
+msgid "Renamed to \"%s\" and reactivated, no existing data found."
+msgstr ""
+
+#: inc/container.class.php:1407
+msgid "Tab"
+msgstr ""
+
+#: inc/container.class.php:1440
+#, php-format
+msgid "Table name too long (%s):"
+msgstr ""
+
+#: inc/container.class.php:1443
+msgid "New name"
+msgstr ""
+
+#: inc/container.class.php:1446
+msgid "Rename and reactivate"
+msgstr ""
+
+#: inc/container.class.php:1594
+msgid "Add tab"
+msgstr ""
+
+#: inc/container.class.php:1595
+msgid "Insertion in the form (before save button)"
+msgstr ""
+
+#: inc/container.class.php:1596
+msgid "Insertion in the form of a specific tab (before save button)"
+msgstr ""
+
+#: inc/container.class.php:2195
+msgid "Some mandatory fields are empty"
+msgstr ""
+
+#: inc/container.class.php:2199
+msgid ""
+"The form or source creating this item does not provide the mandatory fields "
+"above: map them to it, or make them optional."
+msgstr ""
+
+#: inc/container.class.php:2207
+msgid "Some numeric fields contains non numeric values"
+msgstr ""
+
+#: inc/container.class.php:2212
+msgid "Some URL fields contains invalid links"
+msgstr ""
+
+#: inc/container.class.php:2217
+msgid "Some item fields reference an invalid item"
+msgstr ""
+
+#: inc/container.class.php:2516
+msgid "You do not have the right to modify the fields of this item"
+msgstr ""
+
+#: inc/dropdown.class.php:79
+msgid "Updating generated dropdown files"
+msgstr ""
+
+#: inc/labeltranslation.class.php:250
+msgid "Language"
+msgstr ""
+
+#: inc/labeltranslation.class.php:251
+msgid "Label"
+msgstr ""
+
 #: inc/statusoverride.class.php:91
 msgid "Override by status"
 msgstr ""
@@ -432,22 +448,6 @@ msgstr ""
 
 #: hook.php:131
 msgid "MySQL tables uninstallation"
-msgstr ""
-
-#: ajax/field_specific_fields.php:52
-msgid "Allowed values"
-msgstr ""
-
-#: ajax/field_specific_fields.php:85
-msgid "Multiple dropdown"
-msgstr ""
-
-#: ajax/field_specific_fields.php:89
-msgid "Default value"
-msgstr ""
-
-#: ajax/field_specific_fields.php:122
-msgid "Default value will be configurable once field will be created."
 msgstr ""
 
 #: public/js/fields.js:48
